@@ -1,0 +1,13 @@
+# Ubuntu 24.04 + RTX 4090 Laptop (CUDA). Install torch FIRST from the CUDA index
+# that matches `nvidia-smi` (driver CUDA version), e.g.:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+# then:  pip install -r requirements.txt -r requirements-gpu.txt
+# These ranges are NOT yet validated on the GPU box; scripts/run_pilot.sh runs
+# `lexdistill doctor` + a 20-step training smoke test and freezes the working set
+# to requirements-lock-gpu.txt. Commit that lock file after the first good run.
+torch>=2.6,<3
+bitsandbytes>=0.45
+lm-eval[ifeval]>=0.4.8
+mlflow>=2.20
+nvidia-ml-py>=12
+psutil>=5.9

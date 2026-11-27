@@ -1,0 +1,44 @@
+# secrets
+.env
+*.key
+
+# python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# data, weights, runs (never commit)
+data/raw/*
+data/processed/*
+data/train/*
+data/validation/*
+data/test/*
+data/gold/*
+data/rejected/*
+data/corpus/*
+data/ood/*
+data/*.jsonl
+data/*.sqlite
+!data/**/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
+experiments/*
+!experiments/.gitkeep
+mlruns/
+reports/*
+!reports/.gitkeep
+results_bundle*.tar.gz
+*.safetensors
+*.bin
+*.gguf
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+dashboard/dashboard_data.json
+.playwright-mcp/

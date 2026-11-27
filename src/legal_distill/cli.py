@@ -1,0 +1,324 @@
+"""LexDistill CLI — `python -m legal_distill.cli <command> --help`."""
+
+from __future__ import annotations
+
+import json
+import platform
+import sys
+from importlib import metadata
+from typing import Optional
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from .config import budget_cfg, dataset_cfg, local_only, max_spend_usd, repo_path, teacher_cfg
+
+app = typer.Typer(add_completion=False, help="Distil Claude into a local Qwen3 student for Spanish immigration "
+                                              "and autónomo tax questions. Research prototype — not legal advice.")
+con = Console()
+
+PKGS = ["torch", "transformers", "trl", "peft", "accelerate", "bitsandbytes", "datasets", "anthropic", "pydantic",
+        "lm_eval", "mlflow", "rank-bm25", "fastapi"]
+
+
+@app.command()
+def doctor():
+    """Report Python, PyTorch, CUDA, GPU, VRAM and package versions."""
+    t = Table(title="LexDistill doctor")
+    t.add_column("item")
+    t.add_column("value")
+    t.add_row("python", sys.version.split()[0])
+    t.add_row("platform", platform.platform())
+    for p in PKGS:
+        try:
+            t.add_row(p, metadata.version(p))
+        except metadata.PackageNotFoundError:
+            t.add_row(p, "[yellow]not installed[/]")
+    try:
+        import torch
+
+        t.add_row("torch.cuda.is_available", str(torch.cuda.is_available()))
+        if torch.cuda.is_available():
+            props = torch.cuda.get_device_properties(0)
+            t.add_row("gpu", props.name)
+            t.add_row("vram_gb", f"{props.total_memory / 1024**3:.1f}")
+            t.add_row("cuda (torch build)", str(torch.version.cuda))
+            t.add_row("bf16 supported", str(torch.cuda.is_bf16_supported()))
+        else:
+            t.add_row("gpu", "[yellow]none — training/local eval must run on the CUDA machine[/]")
+    except Exception as e:  # torch missing or broken
+        t.add_row("torch", f"[red]{type(e).__name__}: {e}[/]")
+    import os
+
+    t.add_row("ANTHROPIC_API_KEY set", str(bool(os.getenv("ANTHROPIC_API_KEY"))))
+    t.add_row("LOCAL_ONLY", str(local_only()))
+    tc = teacher_cfg()
+    t.add_row("teacher bulk / gold / judge", f"{tc['bulk_model']} / {tc['gold_model']} / {tc['judge_model']}")
+    t.add_row("spend cap (USD)", str(max_spend_usd()))
+    corpus = repo_path(dataset_cfg()["paths"]["corpus"]) / "chunks.jsonl"
+    t.add_row("corpus chunks", str(sum(1 for _ in open(corpus))) if corpus.exists() else "not built")
+    con.print(t)
+
+
+@app.command()
+def corpus(refresh: bool = typer.Option(False, help="re-download BOE XML")):
+    """Download + chunk the official BOE consolidated texts (configs/sources.yaml)."""
+    from .corpus.boe import build_corpus
+
+    con.print(f"wrote {build_corpus(refresh)}")
+
+
+@app.command()
+def estimate(examples: int = typer.Option(1000, help="number of answered examples"),
+             avg_input: Optional[int] = None, avg_output: Optional[int] = None):
+    """Estimate teacher + frontier-eval cost without calling the API."""
+    from .economics.pricing import estimate_generation
+
+    tc, b = teacher_cfg(), budget_cfg()
+    gold_n = int(examples * tc["gold_fraction"])
+    bulk_n = examples - gold_n
+    rows = [
+        ("questions (bulk, low)", estimate_generation(tc["bulk_model"], max(1, examples // 6), 1800, 1400, "low")),
+        ("answers bulk", estimate_generation(tc["bulk_model"], bulk_n, avg_input, avg_output, tc["bulk_effort"])),
+        ("answers gold", estimate_generation(tc["gold_model"], gold_n, avg_input, avg_output, tc["gold_effort"])),
+        ("critique (judge)", estimate_generation(tc["judge_model"], examples, 3800, 300, "low")),
+    ]
+    from .config import load_yaml
+
+    for fm in load_yaml("frontier_models.yaml")["frontier"]:
+        for eff in fm["efforts"]:
+            n = min(fm["max_items"], int(examples * 0.15) * len(fm["splits"]))
+            rows.append((f"frontier eval {fm['label']} @{eff}", estimate_generation(fm["id"], n, avg_input, avg_output, eff)))
+    t = Table(title=f"Cost estimate (pricing snapshot {b['pricing_snapshot']['checked_on']}; verify before paid runs)")
+    for c in ["stage", "model", "requests", "input tok", "output tok", "cost $", "+contingency $"]:
+        t.add_column(c)
+    total = 0.0
+    for name, e in rows:
+        total += e.cost_with_contingency_usd
+        t.add_row(name, e.model, str(e.examples), f"{e.input_tokens:,}", f"{e.output_tokens:,}", f"{e.cost_usd:.2f}",
+                  f"{e.cost_with_contingency_usd:.2f}")
+    con.print(t)
+    cap = max_spend_usd()
+    con.print(f"[bold]Total with {int(b['budget']['contingency']*100)}% contingency: ${total:.2f}[/] — cap ${cap:.2f} "
+              + ("[green]within cap[/]" if total <= cap else "[red]EXCEEDS CAP — reduce examples or raise cap explicitly[/]"))
+
+
+@app.command("build-tasks")
+def build_tasks(deterministic: int = typer.Option(200, help="numeric/date tasks with code-computed gold"),
+                seed: int = 42):
+    """Create deterministic tax/deadline tasks (no API) and append to the task file."""
+    from .data.builder import append_tasks, deterministic_tasks
+
+    tasks = deterministic_tasks(deterministic, seed)
+    n = append_tasks(dataset_cfg()["paths"]["tasks"], tasks)
+    con.print(f"appended {n} deterministic tasks")
+
+
+@app.command()
+def generate(stage: str = typer.Option("all", help="questions | answers | critique | all"),
+             examples: int = typer.Option(100, help="target number of answered examples"),
+             per_chunk: int = typer.Option(6, help="questions generated per BOE chunk"),
+             max_spend_usd_: Optional[float] = typer.Option(None, "--max-spend-usd", help="hard cap (all API stages)"),
+             dry_run: bool = typer.Option(False, help="plan + estimate only, no API calls"),
+             estimate_only: bool = typer.Option(False, help="alias of --dry-run"),
+             resume: bool = typer.Option(True, help="skip jobs already successful (default)"),
+             yes: bool = typer.Option(False, help="confirm a run whose estimate exceeds the cap")):
+    """Teacher generation with checkpoint/resume, retries and a hard budget cap."""
+    from .data.builder import append_tasks, load_chunks, sample_chunks_for_questions
+    from .teacher.generator import Generator, export_raw, load_tasks, questions_to_tasks
+
+    dry = dry_run or estimate_only
+    if local_only() and not dry:
+        raise typer.BadParameter("LOCAL_ONLY=1 — external teacher calls disabled")
+    cap = max_spend_usd_ if max_spend_usd_ is not None else max_spend_usd()
+    ds = dataset_cfg()
+    gen = Generator(cap, dry_run=dry, regenerate=not resume)
+    chunks = load_chunks()
+    by_id = {c.chunk_id: c for c in chunks}
+    out = {}
+    det = [t for t in load_tasks() if t.origin == "deterministic"]
+    n_llm = max(0, examples - min(len(det), int(examples * 0.27)))
+    if stage in ("questions", "all"):
+        n_chunks = max(1, -(-n_llm // per_chunk))
+        picked = sample_chunks_for_questions([c for c in chunks if not c.law_id.startswith("CURATED")], n_chunks)
+        out["questions"] = gen.run(gen.question_jobs(picked, per_chunk))
+        if not dry:
+            append_tasks(ds["paths"]["tasks"], questions_to_tasks(gen.store, by_id, ds["as_of_date"]))
+    if stage in ("answers", "all"):
+        tasks = load_tasks()
+        det = [t for t in tasks if t.origin == "deterministic"][: int(examples * 0.27)]
+        llm = [t for t in tasks if t.origin != "deterministic"][: examples - len(det)]
+        if dry and not llm:
+            con.print("[yellow]dry-run: no LLM questions yet — estimating answers from the target count[/]")
+        out["answers"] = gen.run(gen.answer_jobs(det + llm))
+        if dry and not llm and n_llm:
+            from .economics.pricing import estimate_generation
+
+            e = estimate_generation(teacher_cfg()["bulk_model"], n_llm, effort=teacher_cfg()["bulk_effort"])
+            out["answers"]["planned_cost_usd_llm_questions_not_yet_generated"] = e.cost_usd
+    if stage in ("critique", "all"):
+        out["critique"] = gen.run(gen.critique_jobs({t.task_id: t for t in load_tasks()}))
+    if not dry:
+        n = export_raw(gen.store, ds["paths"]["raw"])
+        out["exported_raw_rows"] = n
+    out["spent_usd_total"] = round(gen.store.spent(), 4)
+    con.print_json(json.dumps(out, default=str))
+
+
+@app.command()
+def validate(input: Optional[str] = typer.Option(None, help="raw teacher JSONL (default data/raw/teacher.jsonl)")):
+    """Schema/evidence/citation/arithmetic checks, quality score, dedupe; writes accepted/rejected."""
+    from .data.pipeline import validate as run
+
+    con.print_json(json.dumps(run(input)))
+
+
+@app.command("prepare-data")
+def prepare_data():
+    """Leakage-safe train/validation/test/gold/OOD splits + dataset hash."""
+    from .data.pipeline import prepare_data as run
+
+    con.print_json(json.dumps(run(), default=str))
+
+
+@app.command()
+def train(config: str = typer.Option("configs/student_qwen3_4b.yaml"),
+          experiment: str = typer.Option("E1", help="E1 (1k), E2 (5k), E3 (10k), E4 (8B)…"),
+          max_examples: Optional[int] = typer.Option(None, help="cap training rows (data-scaling runs)"),
+          output_dir: Optional[str] = None):
+    """QLoRA SFT (+optional Qwen-teacher KD) with OOM fallback ladder."""
+    from .training.train_sft import train as run
+
+    meta = run(config, experiment, max_examples, output_dir)
+    con.print_json(json.dumps({k: meta[k] for k in ("run_id", "adapter_dir", "train_examples", "train_runtime_s", "vram")}, default=str))
+
+
+@app.command()
+def evaluate(model: str = typer.Option(..., help="base | artifacts/<adapter> | claude:<model>@<effort>"),
+             split: str = typer.Option("test", help="test | gold | ood | validation"),
+             mode: str = typer.Option("no_think", help="local: no_think | think | rag_agent"),
+             max_items: Optional[int] = None, passk: bool = typer.Option(False, help="also sample n for pass@k/pass^k"),
+             max_spend_usd_: Optional[float] = typer.Option(None, "--max-spend-usd")):
+    """Run + score one model on an ES-ImmTax split."""
+    from .evaluation.run_eval import evaluate as run
+
+    m = run(model, split, mode, max_items, passk, max_spend_usd_)
+    con.print_json(json.dumps({k: m.get(k) for k in ("label", "split", "n", "score", "success_rate", "schema_validity",
+                                                     "evidence_validity", "critical_error_rate", "ece",
+                                                     "latency_p50_s", "total_cost_usd")}, default=str))
+
+
+@app.command("bench-general")
+def bench_general(model: str = typer.Option("base", help="base | artifacts/<adapter>"),
+                  limit: Optional[int] = None, tasks: Optional[str] = typer.Option(None, help="comma list")):
+    """lm-evaluation-harness regression suite (IFEval, MMLU-Pro, GSM8K, MGSM-es, Global-MMLU-es, GPQA)."""
+    import yaml
+
+    from .benchmarks.lm_eval_runner import run
+
+    s = yaml.safe_load(repo_path("configs/student_qwen3_4b.yaml").read_text())["student"]
+    adapter = None if model == "base" else str(repo_path(model))
+    label = "base" if model == "base" else repo_path(model).name
+    con.print_json(json.dumps(run(s["model_id"], adapter, label, tasks.split(",") if tasks else None, limit)))
+
+
+@app.command("bench-legalbench")
+def bench_legalbench(model: str = typer.Option("base")):
+    """Small LegalBench subset (general legal reasoning)."""
+    import yaml
+
+    from .benchmarks.legalbench import run_local
+    from .serving.inference import HFBackend
+
+    s = yaml.safe_load(repo_path("configs/student_qwen3_4b.yaml").read_text())["student"]
+    adapter = None if model == "base" else str(repo_path(model))
+    label = "base" if model == "base" else repo_path(model).name
+    con.print_json(json.dumps(run_local(HFBackend(s["model_id"], adapter=adapter, max_new_tokens=32), label)))
+
+
+@app.command()
+def report():
+    """Write reports/*.md, metrics.json, per_task_metrics.csv and dashboard_data.json."""
+    from .evaluation.report import build
+
+    d = build()
+    con.print(f"runs: {len(d['runs'])} · training runs: {len(d['training'])} · API spend ${d['api_spend']['total_usd']:.2f}")
+    con.print("open the dashboard: lexdistill dashboard")
+
+
+@app.command()
+def dashboard(port: int = 8765, demo: bool = typer.Option(False, help="load the SYNTHETIC demo fixture")):
+    """Serve the interactive results dashboard locally."""
+    import functools
+    import http.server
+    import shutil
+    import webbrowser
+
+    root = repo_path("dashboard")
+    data = repo_path("fixtures/demo_dashboard_data.json") if demo else repo_path("reports/dashboard_data.json")
+    if not data.exists():
+        raise typer.BadParameter(f"{data} missing — run `lexdistill report` (or use --demo)")
+    shutil.copy(data, root / "dashboard_data.json")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
+    url = f"http://127.0.0.1:{port}/"
+    con.print(f"serving {root} at {url} ({'DEMO' if demo else 'real'} data) — Ctrl+C to stop")
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
+    http.server.ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
+
+
+@app.command()
+def breakeven(model: str = typer.Option("claude-opus-5-5"), prompt_tokens: int = 2600, completion_tokens: int = 900,
+              one_time_cost: Optional[float] = typer.Option(None, help="default: measured teacher spend"),
+              power_w: Optional[float] = typer.Option(None, help="measured GPU W during inference"),
+              usd_per_kwh: Optional[float] = typer.Option(None, help="your electricity price"),
+              seconds_per_request: float = 6.0, fallback: float = 0.1):
+    """Teacher-only vs student vs hybrid cost and break-even requests."""
+    from .economics.break_even import StudentCosts, break_even_requests, hybrid_cost_per_request, teacher_cost_per_request
+    from .evaluation.report import api_spend
+
+    otc = one_time_cost if one_time_cost is not None else api_spend()["total_usd"]
+    t = teacher_cost_per_request(model, prompt_tokens, completion_tokens)
+    s = StudentCosts(power_w / 1000 if power_w else None, usd_per_kwh, seconds_per_request).variable_cost_per_request()
+    out = {"teacher_cost_per_request": t, "teacher_cost_per_1k": t * 1000, "one_time_cost": otc,
+           "student_variable_cost_per_request": s}
+    if s is not None:
+        h = hybrid_cost_per_request(t, s, fallback)
+        out.update({"hybrid_cost_per_request": h, "break_even_requests_student": break_even_requests(otc, t, s),
+                    "break_even_requests_hybrid": break_even_requests(otc, t, h)})
+    else:
+        out["note"] = "student variable cost unknown: pass --power-w and --usd-per-kwh (never assumed)"
+    con.print_json(json.dumps(out))
+
+
+@app.command()
+def ask(question: str, scenario: str = "", task_type: str = "statute_qa",
+        adapter: Optional[str] = typer.Option(None, help="artifacts/<adapter>; default base model")):
+    """Ask the local RAG agent a question (GPU machine)."""
+    import yaml
+
+    from .serving.agent import Agent
+    from .serving.inference import HFBackend
+
+    s = yaml.safe_load(repo_path("configs/student_qwen3_4b.yaml").read_text())["student"]
+    agent = Agent(HFBackend(s["model_id"], adapter=str(repo_path(adapter)) if adapter else None))
+    con.print_json(json.dumps(agent.ask(question, scenario, task_type), ensure_ascii=False, default=str))
+
+
+@app.command()
+def serve(adapter: Optional[str] = None, host: str = "127.0.0.1", port: int = 8000):
+    """Local FastAPI inference server (POST /ask)."""
+    import os
+
+    import uvicorn
+
+    if adapter:
+        os.environ["LEXDISTILL_ADAPTER"] = str(repo_path(adapter))
+    uvicorn.run("legal_distill.serving.api:app", host=host, port=port)
+
+
+if __name__ == "__main__":
+    app()

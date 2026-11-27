@@ -1,0 +1,30 @@
+# Official consolidated texts from the BOE open-data API (IDs verified 2026-11-28).
+# https://www.boe.es/datosabiertos/api/legislacion-consolidada/id/<ID>/texto
+# Reuse permitted with attribution (Ley 37/2007; BOE aviso legal).
+sources:
+  - {law_id: BOE-A-2000-544,   domain: immigration, short: "LO 4/2000 (LOEx)",
+     title: "Ley Orgánica 4/2000 sobre derechos y libertades de los extranjeros en España"}
+  - {law_id: BOE-A-2024-24099, domain: immigration, short: "RD 1155/2024 (Reglamento de Extranjería)",
+     title: "Real Decreto 1155/2024, Reglamento de la LO 4/2000"}
+  - {law_id: BOE-A-2013-10074, domain: immigration, short: "Ley 14/2013 (emprendedores, nómadas digitales)",
+     title: "Ley 14/2013 de apoyo a los emprendedores y su internacionalización",
+     articles_filter: "^Artículo (6[1-9]|7\\d|8[0-1])"}
+  - {law_id: BOE-A-2007-4184,  domain: immigration, short: "RD 240/2007 (ciudadanos UE)",
+     title: "Real Decreto 240/2007, ciudadanos de la UE y familiares"}
+  - {law_id: BOE-A-2006-20764, domain: tax, short: "Ley 35/2006 (IRPF)",
+     title: "Ley 35/2006 del Impuesto sobre la Renta de las Personas Físicas",
+     articles_filter: "^Artículo (2[7-9]|30|31|32|93|99|101|103|104|105)\\b"}
+  - {law_id: BOE-A-2007-6820,  domain: tax, short: "RD 439/2007 (Reglamento IRPF)",
+     title: "Real Decreto 439/2007, Reglamento del IRPF",
+     articles_filter: "^Artículo (2[8-9]|3[0-2]|9[5-9]|10[0-1]|10[8-9]|11[0-2])\\b"}
+  - {law_id: BOE-A-1992-28740, domain: tax, short: "Ley 37/1992 (IVA)",
+     title: "Ley 37/1992 del Impuesto sobre el Valor Añadido",
+     articles_filter: "^Artículo (4|5|20|69|70|75|78|84|90|91|92|94|95|96|97|99|164|167)\\b"}
+  - {law_id: BOE-A-2022-12482, domain: tax, short: "RDL 13/2022 (cotización autónomos)",
+     title: "Real Decreto-ley 13/2022, nuevo sistema de cotización de autónomos"}
+  - {law_id: BOE-A-2015-11724, domain: tax, short: "RDLeg 8/2015 (LGSS)",
+     title: "Texto refundido de la Ley General de la Seguridad Social",
+     articles_filter: "^Artículo (30[5-9]|31[0-9]|32[0-7])\\b"}
+  - {law_id: BOE-A-2007-13409, domain: tax, short: "Ley 20/2007 (Estatuto del trabajo autónomo)",
+     title: "Ley 20/2007 del Estatuto del trabajo autónomo",
+     articles_filter: "^Artículo (1|2|11|12|13|31|32|38)\\b"}

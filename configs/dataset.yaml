@@ -1,0 +1,40 @@
+dataset:
+  domain: es_immigration_autonomo_tax
+  jurisdiction: ES
+  as_of_date: "2026-11-28"
+  languages: [es, en]          # question language; answer in same language
+  pilot_examples: 1000
+  smoke_examples: 100
+  chunk_chars: 3500            # source chunk size fed to teacher/student
+  chunk_overlap: 300
+  # Task mix for the pilot (fractions, sum to 1.0)
+  task_mix:
+    statute_qa: 0.20
+    eligibility_assessment: 0.18
+    document_checklist: 0.10
+    status_transition: 0.10
+    deadline_calendar: 0.12
+    tax_computation: 0.15
+    issue_spotting_abstention: 0.15
+  quality:
+    accept_threshold: 80
+    human_review_fraction: 0.07
+  split:
+    train: 0.8
+    validation: 0.1
+    test: 0.1
+    seed: 42
+    # law IDs held out entirely as out-of-domain test (never in train)
+    ood_sources: [BOE-A-2007-4184]
+  paths:
+    corpus: data/corpus
+    tasks: data/processed/tasks.jsonl
+    raw: data/raw/teacher.jsonl
+    db: data/raw/teacher.sqlite
+    accepted: data/processed/accepted.jsonl
+    rejected: data/rejected/rejected.jsonl
+    train: data/train/train.jsonl
+    validation: data/validation/validation.jsonl
+    test: data/test/test.jsonl
+    gold: data/gold/gold.jsonl
+    ood: data/ood/ood.jsonl

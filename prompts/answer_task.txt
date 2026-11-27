@@ -1,0 +1,17 @@
+TASK TYPE: {task_type}
+TASK INSTRUCTIONS: {task_instructions}
+AS-OF DATE: {as_of_date}
+QUESTION LANGUAGE: {language}
+
+SOURCE (law_id={law_id}; {law_title}; consolidated version {version_date}; {url}):
+<<<SOURCE
+{source_text}
+SOURCE>>>
+
+SCENARIO:
+{scenario}
+
+QUESTION:
+{question}
+
+Return one JSON object matching the schema. result.kind must be "{task_type}".

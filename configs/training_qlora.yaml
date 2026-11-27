@@ -1,0 +1,59 @@
+# Alias of student_qwen3_4b.yaml (build.md §14 lists both). Edit student_qwen3_4b.yaml.
+student:
+  model_id: "Qwen/Qwen3-4B"      # hybrid thinking checkpoint, Apache-2.0
+  trust_remote_code: false
+  revision: "main"               # pinned to a commit hash at run time and recorded
+  enable_thinking: false         # train on concise rationales, not hidden CoT
+
+quantization:
+  load_in_4bit: true
+  quant_type: "nf4"
+  double_quant: true
+  compute_dtype: "bfloat16"
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj]
+
+training:
+  max_seq_length: 2048           # source chunk (~1k tok) + JSON answer; ladder falls back to 1024
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  num_train_epochs: 2
+  warmup_ratio: 0.03
+  weight_decay: 0.01
+  lr_scheduler_type: "cosine"
+  gradient_checkpointing: true
+  logging_steps: 10
+  eval_strategy: "steps"
+  eval_steps: 100
+  save_steps: 100
+  save_total_limit: 3
+  bf16: true
+  fp16: false
+  optim: "paged_adamw_8bit"
+  seed: 42
+
+# OOM fallback ladder (build.md §4), tried in order.
+oom_ladder:
+  - {max_seq_length: 1536}
+  - {max_seq_length: 1024}
+  - {gradient_checkpointing: true, lora_target_modules: [q_proj, v_proj]}
+  - {model_id: "Qwen/Qwen3-1.7B", max_seq_length: 1024}
+
+# Optional logit distillation from a larger same-tokenizer Qwen teacher
+# (README "hybrid multi-teacher"). Claude logits are NOT available, so KL is
+# only against the Qwen teacher; the Claude signal comes through SFT targets.
+kd:
+  enabled: false
+  teacher_model_id: "Qwen/Qwen3-8B"
+  top_k: 20                      # store top-k teacher logprobs per position
+  temperature: 2.0
+  alpha: 0.5                     # loss = (1-alpha)*CE + alpha*T^2*KL
+  cache_dir: artifacts/kd_cache
+
+output:
+  dir: "artifacts/qwen3-4b-es-immtax-sft"

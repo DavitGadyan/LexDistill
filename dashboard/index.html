@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ES-ImmTax Leaderboard</title>
+<meta name="description" content="LexDistill results: a Qwen3-4B student distilled from Claude on Spanish immigration and autónomo-tax tasks, compared with its base checkpoint and Claude frontier models.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a78d6'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='white' font-family='monospace'%3E§%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="synthetic-banner" class="banner" hidden>SYNTHETIC DEMO DATA — every number on this page is invented for UI testing. Run <code>lexdistill report</code> for measured results.</div>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand"><span class="mark" aria-hidden="true">§</span> LexDistill</div>
+    <nav class="toc" aria-label="Sections">
+      <a href="#s1">Leaderboard</a><a href="#s2">Distillation</a><a href="#s3">Reliability</a>
+      <a href="#s4">Efficiency</a><a href="#s5">Training</a><a href="#s6">Economics</a><a href="#s7">General</a><a href="#s8">Examples</a>
+    </nav>
+    <button id="theme-toggle" class="btn ghost" type="button" aria-label="Toggle colour theme">◐</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow" id="hero-eyebrow">ES-ImmTax · Spanish immigration & autónomo tax</p>
+    <h1>Can a 4B model on one laptop GPU answer like Claude?</h1>
+    <p class="lede">A Qwen3-4B student fine-tuned (QLoRA) on Claude-written, independently validated answers grounded in official BOE texts, measured against its own base checkpoint and Claude Haiku, Sonnet and Opus on the same held-out items.</p>
+    <div class="hero-stats" id="hero-stats"></div>
+    <p class="fine" id="hero-meta"></p>
+  </section>
+
+  <!-- 01 -->
+  <section id="s1" class="sec">
+    <div class="sec-head"><span class="num">01</span><h2>Leaderboard</h2>
+      <p class="sec-note">The most efficient models sit top-left. Lines join variants of one model: thinking modes and effort levels, or the student's distillation lineage E0 → E1 → E2.</p></div>
+    <div class="controls" role="group" aria-label="Leaderboard controls">
+      <label>Split <select id="c-split"></select></label>
+      <label>Y <select id="c-y">
+        <option value="score">ES-ImmTax score</option><option value="success_rate">Success rate</option>
+        <option value="schema_validity">Schema validity</option><option value="evidence_validity">Evidence validity</option>
+        <option value="pass@4">pass@4</option><option value="pass^4">pass^4</option></select></label>
+      <label>X <select id="c-x">
+        <option value="cost">Cost per 1k requests</option><option value="latency_p50_s">Latency p50 (s)</option>
+        <option value="output_tokens_mean">Output tokens / request</option><option value="peak_vram_gb">Peak VRAM (GB)</option></select></label>
+      <div class="seg" role="radiogroup" aria-label="X scale">
+        <button type="button" data-scale="log" class="on" role="radio" aria-checked="true">Log</button>
+        <button type="button" data-scale="linear" role="radio" aria-checked="false">Linear</button>
+      </div>
+      <details class="picker" id="picker"><summary><span id="picker-count"></span></summary><div id="picker-list"></div>
+        <button type="button" class="btn small" id="picker-reset">Reset</button></details>
+    </div>
+    <div class="chart" id="scatter" aria-label="Score versus cost scatter plot"></div>
+    <div class="legend" id="scatter-legend"></div>
+    <p class="fine" id="scatter-note"></p>
+
+    <div class="table-head">
+      <div class="seg" role="radiogroup" aria-label="Rows">
+        <button type="button" data-rows="best" class="on" role="radio" aria-checked="true">Best mode per model</button>
+        <button type="button" data-rows="all" role="radio" aria-checked="false">All modes</button>
+      </div>
+      <p class="fine">Click a column header to sort.</p>
+    </div>
+    <div class="table-wrap"><table class="lb" id="lb"></table></div>
+  </section>
+
+  <!-- 02 -->
+  <section id="s2" class="sec">
+    <div class="sec-head"><span class="num">02</span><h2>What distillation changed</h2>
+      <p class="sec-note">Per-task primary score: base checkpoint vs the best distilled adapter vs the best Claude run, on the same items.</p></div>
+    <div class="controls"><label>Student mode <select id="c-mode"></select></label></div>
+    <div class="grid2">
+      <div><h3>Per task</h3><div class="chart" id="delta"></div><div class="legend" id="delta-legend"></div></div>
+      <div><h3>Data scaling</h3><div class="chart" id="scaling"></div><div class="legend" id="scaling-legend"></div></div>
+    </div>
+  </section>
+
+  <!-- 03 -->
+  <section id="s3" class="sec">
+    <div class="sec-head"><span class="num">03</span><h2>Reliability</h2>
+      <p class="sec-note">Does confidence match accuracy (ECE, Brier)? Can the model solve a task in any of k tries (pass@k), and in all k (pass^k)?</p></div>
+    <div class="controls" id="cmp-controls"></div>
+    <div class="grid2">
+      <div><h3>Reliability diagram</h3><div class="chart" id="reliab"></div><div class="legend" id="reliab-legend"></div></div>
+      <div><h3>pass@k (solid) vs pass^k (dashed)</h3><div class="chart" id="passk"></div><div class="legend" id="passk-legend"></div></div>
+    </div>
+    <div class="tiles" id="rel-tiles"></div>
+  </section>
+
+  <!-- 04 -->
+  <section id="s4" class="sec">
+    <div class="sec-head"><span class="num">04</span><h2>Efficiency</h2>
+      <p class="sec-note">Latency distribution per request (same items). Local runs: RTX 4090 Laptop (16 GB), 4-bit NF4. Claude: API wall-clock, including thinking.</p></div>
+    <div class="grid2">
+      <div><h3>Latency CDF</h3><div class="chart" id="cdf"></div><div class="legend" id="cdf-legend"></div></div>
+      <div><h3>Serving profile</h3><div class="tiles stack" id="eff-tiles"></div></div>
+    </div>
+  </section>
+
+  <!-- 05 -->
+  <section id="s5" class="sec">
+    <div class="sec-head"><span class="num">05</span><h2>Training</h2>
+      <p class="sec-note">QLoRA adapter runs: training and evaluation loss, plus peak reserved VRAM. A falling loss alone does not mean the model is better; the evaluation sections above do.</p></div>
+    <div class="controls"><label>Run <select id="c-train"></select></label></div>
+    <div class="grid2">
+      <div><h3>Loss</h3><div class="chart" id="loss"></div><div class="legend" id="loss-legend"></div></div>
+      <div><h3>Peak reserved VRAM (GB)</h3><div class="chart" id="vram"></div><div class="tiles stack" id="train-tiles"></div></div>
+    </div>
+  </section>
+
+  <!-- 06 -->
+  <section id="s6" class="sec">
+    <div class="sec-head"><span class="num">06</span><h2>Economics</h2>
+      <p class="sec-note">Teacher-only vs local student vs hybrid routing. Nothing is assumed: electricity price and power come from your inputs or measured runs.</p></div>
+    <div class="grid2">
+      <form class="calc" id="calc" onsubmit="return false">
+        <label>Teacher model <select id="k-model"></select></label>
+        <label>Prompt tokens <input id="k-pt" type="number" min="1" value="2600"></label>
+        <label>Completion tokens (incl. thinking) <input id="k-ct" type="number" min="1" value="900"></label>
+        <label>Requests per month <input id="k-req" type="number" min="1" value="20000"></label>
+        <label>Escalated to teacher (%) <input id="k-fb" type="range" min="0" max="100" value="10"><output id="k-fb-o">10%</output></label>
+        <label>GPU power during inference (W) <input id="k-w" type="number" min="0" step="1"></label>
+        <label>Seconds per student request <input id="k-s" type="number" min="0" step="0.1"></label>
+        <label>Electricity price ($/kWh) <input id="k-kwh" type="number" min="0" step="0.01" placeholder="enter yours"></label>
+        <label>One-time distillation cost ($) <input id="k-otc" type="number" min="0" step="0.01"></label>
+      </form>
+      <div>
+        <div class="tiles" id="calc-tiles"></div>
+        <h3>Monthly cost vs volume</h3><div class="chart" id="costcurve"></div><div class="legend" id="cost-legend"></div>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="lb" id="spend"></table></div>
+  </section>
+
+  <!-- 07 -->
+  <section id="s7" class="sec">
+    <div class="sec-head"><span class="num">07</span><h2>General capability</h2>
+      <p class="sec-note">Regression check on public benchmarks (lm-evaluation-harness, LegalBench subset). Hollow markers are <em>reported</em> numbers from cited sources, not measured here.</p></div>
+    <div class="chart" id="general"></div><div class="legend" id="general-legend"></div>
+  </section>
+
+  <!-- 08 -->
+  <section id="s8" class="sec">
+    <div class="sec-head"><span class="num">08</span><h2>Examples</h2>
+      <p class="sec-note">Representative successes and failures from the best distilled run. Highlights mark the model's evidence quotes in the BOE source.</p></div>
+    <div id="examples" class="examples"></div>
+  </section>
+
+  <footer class="foot">
+    <p><strong>Not legal or tax advice.</strong> Research prototype; answers may be wrong or outdated. Consult an abogado de extranjería or asesor fiscal before acting.</p>
+    <p class="fine">Sources: BOE consolidated legislation (open data, reuse with attribution). Metrics: score = macro-average of per-task primary scores; success = primary ≥ task threshold with no critical error (fabricated quote or citation, wrong arithmetic, wrong date). Methodology in <code>reports/baseline_vs_distilled.md</code>.</p>
+  </footer>
+</main>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

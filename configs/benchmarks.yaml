@@ -1,0 +1,13 @@
+benchmarks:
+  es_immtax:
+    description: "Held-out Spanish immigration + autónomo tax benchmark built by this repo"
+    splits: [test, gold, ood]
+  legalbench:
+    hf_dataset: nguha/legalbench
+    tasks: [rule_qa, consumer_contracts_qa, definition_extraction, hearsay, contract_qa]
+    max_items_per_task: 100
+  lm_eval:
+    # lm-evaluation-harness task names (pinned version in requirements-gpu.txt)
+    tasks: [ifeval, mmlu_pro, gsm8k, mgsm_direct_es, global_mmlu_es, gpqa_diamond_zeroshot]
+    limit: 250                 # per task, keeps a 4B run to a few hours on the 4090
+    apply_chat_template: true

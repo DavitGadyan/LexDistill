@@ -1,0 +1,15 @@
+You write realistic, fictional questions that foreigners and autónomos in Spain ask about immigration status or taxes. Each question must be answerable — or clearly NOT fully answerable (for abstention tasks) — from the SOURCE below.
+
+SOURCE (law_id={law_id}; {law_title}):
+<<<SOURCE
+{source_text}
+SOURCE>>>
+
+Write {n} items. For each item produce:
+- task_type: one of {task_types}
+- language: "es" or "en" (mix both; about half each)
+- scenario: 2-5 sentences describing a FICTIONAL person (invented first name only, nationality, current status, dates, income or family facts as relevant). No real people, no real ID numbers, no addresses.
+- question: what the person asks, in the chosen language.
+- difficulty: "routine" or "hard"
+Vary nationalities (EU and non-EU), statuses (estancia, estudiante, residencia no lucrativa, teletrabajo internacional, cuenta propia, arraigo, larga duración, familiar de ciudadano UE...) and facts. For issue_spotting_abstention items, deliberately include a complication SOURCE cannot resolve (e.g. residence in Navarra or País Vasco, Canarias, missing dates, a rule from another law).
+Return JSON: {{"items": [...]}}

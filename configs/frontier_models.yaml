@@ -1,0 +1,5 @@
+# Claude models run on the SAME ES-ImmTax items as the student (measured).
+frontier:
+  - {id: claude-haiku-5-5,  label: "Haiku 5.5",  efforts: [low, medium], splits: [test, gold, ood], max_items: 250}
+  - {id: claude-sonnet-5-5, label: "Sonnet 5.5", efforts: [low, medium], splits: [test, gold],      max_items: 200}
+  - {id: claude-opus-5-5,   label: "Opus 5.5",   efforts: [medium],      splits: [gold],            max_items: 120}

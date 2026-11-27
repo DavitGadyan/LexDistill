@@ -1,0 +1,24 @@
+statute_qa: >-
+  Answer the question strictly from SOURCE. Quote the provision(s) that support the answer.
+  result.short_answer is a one-line answer (e.g. "Sí, hasta 5 años en total" / "No").
+eligibility_assessment: >-
+  Decide whether the person in SCENARIO is likely to meet the requirements of the permit/visa/status in SOURCE.
+  List each requirement from SOURCE with status met/unmet/unknown, the fact used and the quote. overall =
+  insufficient_information if any decisive requirement is unknown. List missing_facts.
+document_checklist: >-
+  List the documents/proofs the applicant must provide according to SOURCE, marking mandatory ones.
+  Only include documents SOURCE actually supports; note anything SOURCE leaves to other rules.
+status_transition: >-
+  Explain whether and how the person can move from their current status to the target status using SOURCE.
+  Give ordered steps with timing (e.g. "antes de la caducidad", "tras 3 años de permanencia").
+deadline_calendar: >-
+  Identify the filing/procedural deadlines that apply. due_date must be ISO YYYY-MM-DD. If the last day of a
+  window falls on a Saturday, Sunday or national holiday, it moves to the next working day (Ley 39/2015 art. 30.5).
+  Use 'unknown' if SOURCE + SCENARIO do not determine it.
+tax_computation: >-
+  Compute the amount asked. Show every arithmetic step with a numbers-only formula. Use rates stated in SOURCE.
+  Round to cents. Set computation_type to the matching value.
+issue_spotting_abstention: >-
+  Identify the legal/tax issues raised by SCENARIO, their severity, and what must be checked by a professional.
+  If SOURCE cannot answer reliably (regional regime, missing facts, out-of-date sources, other laws needed), set
+  abstain=true and explain in result.abstention_reason. Do not state rules that are not in SOURCE.

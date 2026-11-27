@@ -1,0 +1,16 @@
+# Published (REPORTED, not measured here) reference scores. Rendered as hollow
+# markers and never mixed into measured comparisons. Every entry carries a
+# source URL and read date. Leave score null until filled from a cited source.
+# Comparability caveat: vendor numbers use their own harness/prompting and
+# (for Qwen3) thinking mode; our lm-eval runs are no-think, chat template, limit=250.
+reference_scores:
+  - {model: "Qwen3-4B (thinking, vendor-reported)", benchmark: gpqa_diamond_zeroshot, score: 0.559,
+     source: "https://huggingface.co/Qwen/Qwen3-4B-Thinking-2507 (comparison table, 'Qwen3-4B Thinking' column)", read_on: "2026-11-28"}
+  - {model: "Qwen3-4B (thinking, vendor-reported)", benchmark: mmlu_redux, score: 0.837,
+     source: "https://huggingface.co/Qwen/Qwen3-4B-Thinking-2507", read_on: "2026-11-28"}
+  - {model: "Qwen3-4B-Thinking-2507 (vendor-reported)", benchmark: gpqa_diamond_zeroshot, score: 0.658,
+     source: "https://huggingface.co/Qwen/Qwen3-4B-Thinking-2507", read_on: "2026-11-28"}
+  # Claude 5.x published numbers: fill from https://www.anthropic.com/news model announcements.
+  - {model: "Claude Opus 5.5", benchmark: gpqa_diamond_zeroshot, score: null, source: "https://www.anthropic.com/news", read_on: null}
+  - {model: "Claude Sonnet 5.5", benchmark: gpqa_diamond_zeroshot, score: null, source: "https://www.anthropic.com/news", read_on: null}
+  - {model: "Claude Haiku 5.5", benchmark: gpqa_diamond_zeroshot, score: null, source: "https://www.anthropic.com/news", read_on: null}

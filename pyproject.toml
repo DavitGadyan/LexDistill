@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "legal-distill"
+version = "0.1.0"
+description = "LexDistill: distil Claude (and optionally a larger Qwen) into a local Qwen3 student for Spanish immigration and autónomo tax questions."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = { text = "Apache-2.0" }
+authors = [{ name = "DavitGadyan" }]
+# Runtime pins live in requirements.txt / requirements-gpu.txt; this list is the
+# minimum needed to import the package and run CPU tests.
+dependencies = [
+  "anthropic>=2.0",
+  "pydantic>=2.7",
+  "pyyaml>=6",
+  "typer>=0.12",
+  "rich>=13",
+  "numpy>=1.26",
+  "pandas>=2.2",
+  "scikit-learn>=1.4",
+  "python-dotenv>=1.0",
+  "jsonschema>=4.21",
+  "rank-bm25>=0.2.2",
+  "datasketch>=1.6",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+ml = ["torch", "transformers", "trl", "peft", "accelerate", "datasets"]
+gpu = ["bitsandbytes", "mlflow", "lm-eval", "nvidia-ml-py", "psutil"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+lexdistill = "legal_distill.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+  "ml: needs torch + transformers (skipped if not installed)",
+  "gpu: needs a CUDA GPU (skipped otherwise)",
+]

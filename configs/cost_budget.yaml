@@ -1,0 +1,26 @@
+# Planning snapshot only. Recompute from API-reported usage after every batch.
+pricing_snapshot:
+  source: "https://claude.com/pricing (via claude-api skill cache 2026-10-06); re-verify before paid runs"
+  checked_on: "2026-11-28"
+  usd_per_million_tokens:
+    claude-opus-5-5:   {input: 4.00, output: 20.00, cache_read: 0.20}
+    claude-sonnet-5-5: {input: 2.00, output: 10.00, cache_read: 0.20}
+    claude-haiku-5-5:  {input: 0.10, output: 0.50, cache_read: 0.01}   # prompts <=100K tokens
+budget:
+  pilot_cap_usd: 50
+  full_run_cap_usd: 250
+  contingency: 0.20
+  # Planned split of the pilot cap
+  allocation:
+    teacher_bulk: 0.45
+    teacher_gold: 0.20
+    frontier_eval: 0.25
+    reserve: 0.10
+estimation:
+  # per-request token assumptions (refined from real usage after the smoke run)
+  avg_input_tokens: 2600
+  avg_output_tokens: 900
+  thinking_output_multiplier: {low: 1.2, medium: 1.6, high: 2.5}
+local:
+  electricity_usd_per_kwh: null     # user must enter; never invented
+  gpu_avg_power_kw: null            # measured via nvidia-smi during runs

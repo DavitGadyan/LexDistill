@@ -1,0 +1,15 @@
+evaluation:
+  decoding: {temperature: 0.0, max_new_tokens: 1536}
+  passk: {n_samples: 4, temperature: 0.7, ks: [1, 2, 4], subset: 60}
+  calibration_bins: 10
+  latency_warmup: 3
+  numeric_tolerance_eur: 0.01
+  modes:
+    student: [no_think, think, rag_agent]
+    claude: [effort_low, effort_medium]
+  thresholds:
+    schema_validity: 0.99
+    evidence_validity: 0.98
+    eligibility_macro_f1_gain_pp: 10
+    unsupported_citation_rate_gold: 0.0
+  reports_dir: reports
