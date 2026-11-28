@@ -16,7 +16,7 @@
     <div class="brand"><span class="mark" aria-hidden="true">§</span> LexDistill</div>
     <nav class="toc" aria-label="Sections">
       <a href="#s1">Leaderboard</a><a href="#s2">Distillation</a><a href="#s3">Reliability</a>
-      <a href="#s4">Efficiency</a><a href="#s5">Training</a><a href="#s6">Economics</a><a href="#s7">General</a><a href="#s8">Examples</a>
+      <a href="#s4">Efficiency</a><a href="#s5">Training</a><a href="#s6">Economics</a><a href="#s7">General</a><a href="#s8">Examples</a><a href="#s9">Scaling</a><a href="#s10">Per-task</a>
     </nav>
     <button id="theme-toggle" class="btn ghost" type="button" aria-label="Toggle colour theme">◐</button>
   </div>
@@ -102,11 +102,18 @@
   <section id="s5" class="sec">
     <div class="sec-head"><span class="num">05</span><h2>Training</h2>
       <p class="sec-note">QLoRA adapter runs: training and evaluation loss, plus peak reserved VRAM. A falling loss alone does not mean the model is better; the evaluation sections above do.</p></div>
-    <div class="controls"><label>Run <select id="c-train"></select></label></div>
+    <div class="legend toggles" id="loss-legend" aria-label="Toggle runs"></div>
     <div class="grid2">
-      <div><h3>Loss</h3><div class="chart" id="loss"></div><div class="legend" id="loss-legend"></div></div>
-      <div><h3>Peak reserved VRAM (GB)</h3><div class="chart" id="vram"></div><div class="tiles stack" id="train-tiles"></div></div>
+      <div><h3>Train loss (solid, per token) and eval loss (dashed)</h3><div class="chart" id="loss"></div>
+        <p class="fine">Train loss is the logged value divided by 8 (transformers 5 sums over 8 gradient-accumulation steps), so it is comparable to eval loss.</p></div>
+      <div><h3>Gradient norm</h3><div class="chart" id="gradn"></div></div>
     </div>
+    <div class="grid2">
+      <div><h3>Learning rate</h3><div class="chart" id="lr"></div></div>
+      <div><h3>Peak reserved VRAM (GB)</h3><div class="chart" id="vram"></div></div>
+    </div>
+    <div class="controls"><label>Run details <select id="c-train"></select></label></div>
+    <div class="tiles" id="train-tiles"></div>
   </section>
 
   <!-- 06 -->
@@ -145,6 +152,26 @@
     <div class="sec-head"><span class="num">08</span><h2>Examples</h2>
       <p class="sec-note">Representative successes and failures from the best distilled run. Highlights mark the model's evidence quotes in the BOE source.</p></div>
     <div id="examples" class="examples"></div>
+  </section>
+
+  <!-- 09 -->
+  <section id="s9" class="sec">
+    <div class="sec-head"><span class="num">09</span><h2>Scaling &amp; model size</h2>
+      <p class="sec-note">Score against training examples, one line per student base; dashed lines are the untuned base checkpoints. Runs scored on an older, smaller split are hatched and left out of the curve.</p></div>
+    <div class="controls"><label>Metric <select id="c-sm">
+      <option value="score">Score</option><option value="success_rate">Success rate</option><option value="critical_error_rate">Critical-error rate</option></select></label></div>
+    <div class="grid3" id="scale-grid"></div>
+    <div class="legend" id="scale-legend"></div>
+    <h3>All models by split</h3>
+    <div class="chart" id="bars"></div><div class="legend" id="bars-legend"></div>
+    <p class="fine" id="scale-note"></p>
+  </section>
+
+  <!-- 10 -->
+  <section id="s10" class="sec">
+    <div class="sec-head"><span class="num">10</span><h2>Per-task heatmap</h2>
+      <p class="sec-note">Primary score per task type for every run on the selected split (use the Split selector in the leaderboard). Hatched rows are not comparable.</p></div>
+    <div class="table-wrap"><table class="lb heat" id="heat"></table></div>
   </section>
 
   <footer class="foot">

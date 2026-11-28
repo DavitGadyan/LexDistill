@@ -1,0 +1,59 @@
+# Qwen3-8B student (E3-8B): same recipe as student_qwen3_4b.yaml.
+student:
+  model_id: "Qwen/Qwen3-8B"      # larger student that still fits 16 GB in 4-bit, Apache-2.0
+  trust_remote_code: false
+  revision: "b968826d9c46dd6066d109eabc6255188de91218"  # HF commit, pinned 2026-11-28 (Apache-2.0)
+  enable_thinking: false         # train on concise rationales, not hidden CoT
+
+quantization:
+  load_in_4bit: true
+  quant_type: "nf4"
+  double_quant: true
+  compute_dtype: "bfloat16"
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]  # E2: + MLP
+
+training:
+  max_seq_length: 4096           # E2: was 2048, which dropped 112 long rows; ladder falls back to 3072/2048
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  num_train_epochs: 2
+  warmup_ratio: 0.03
+  weight_decay: 0.01
+  lr_scheduler_type: "cosine"
+  gradient_checkpointing: true
+  logging_steps: 5
+  eval_strategy: "steps"
+  eval_steps: 25                 # dense eval_loss curve for the dashboard
+  save_steps: 50
+  save_total_limit: 3
+  bf16: true
+  fp16: false
+  optim: "paged_adamw_8bit"
+  seed: 42
+
+# OOM fallback ladder (build.md §4), tried in order.
+oom_ladder:
+  - {max_seq_length: 3072}
+  - {max_seq_length: 2048}
+  - {gradient_checkpointing: true, lora_target_modules: [q_proj, v_proj]}
+  - {model_id: "Qwen/Qwen3-4B", max_seq_length: 2048}
+
+# Optional logit distillation from a larger same-tokenizer Qwen teacher
+# (README "hybrid multi-teacher"). Claude logits are NOT available, so KL is
+# only against the Qwen teacher; the Claude signal comes through SFT targets.
+kd:
+  enabled: false
+  teacher_model_id: "Qwen/Qwen3-8B"
+  top_k: 20                      # store top-k teacher logprobs per position
+  temperature: 2.0
+  alpha: 0.5                     # loss = (1-alpha)*CE + alpha*T^2*KL
+  cache_dir: artifacts/kd_cache
+
+output:
+  dir: "artifacts/qwen3-8b-es-immtax-sft"

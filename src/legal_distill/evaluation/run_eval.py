@@ -44,13 +44,20 @@ def run_label(model_spec: str, mode: str) -> str:
         return slug(model_spec.split(":", 1)[1])
     from ..training.format_dataset import student_prompt_version
 
-    name = "base" if model_spec == "base" else Path(model_spec).name
+    if model_spec == "base":
+        mid = _student_cfg()["student"]["model_id"]
+        name = "base" if mid == "Qwen/Qwen3-4B" else "base-" + mid.split("/")[-1].lower()
+    else:
+        name = Path(model_spec).name
     pv = student_prompt_version()
     return slug(f"{name}@{mode}" + ("" if pv == "v1" else f"+prompt{pv}"))
 
 
 def _student_cfg() -> dict:
-    return yaml.safe_load(repo_path("configs/student_qwen3_4b.yaml").read_text())
+    import os
+
+    # LEXDISTILL_STUDENT_CONFIG selects the student base for `--model base` (e.g. configs/student_qwen3_8b.yaml).
+    return yaml.safe_load(repo_path(os.getenv("LEXDISTILL_STUDENT_CONFIG", "configs/student_qwen3_4b.yaml")).read_text())
 
 
 # ----------------------------------------------------------------- local
@@ -59,13 +66,14 @@ def _local_backend(model_spec: str, mode: str):
 
     s = _student_cfg()["student"]
     adapter = None if model_spec == "base" else str(repo_path(model_spec))
-    base = s["model_id"]
+    base, rev = s["model_id"], s.get("revision", "main")
     if adapter and (Path(adapter) / "lexdistill_meta.json").exists():
         meta = json.loads((Path(adapter) / "lexdistill_meta.json").read_text())
         base = meta.get("base_model_id", base)
+        rev = meta.get("base_revision") or rev
     return HFBackend(base, adapter=adapter, enable_thinking=(mode == "think"),
                      max_new_tokens=eval_cfg()["decoding"]["max_new_tokens"],
-                     revision=s.get("revision", "main"), schema_in_prompt=(mode == "schema_prompt"))
+                     revision=rev, schema_in_prompt=(mode == "schema_prompt"))
 
 
 def predict_local(model_spec: str, mode: str, items: list[dict], out_path: Path, passk_cfg: dict | None):

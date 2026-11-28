@@ -67,12 +67,16 @@ def validate(raw_path: str | Path | None = None, tasks_path: str | Path | None =
     return summary
 
 
-def prepare_data() -> dict:
+def prepare_data(freeze_eval: bool = False) -> dict:
     ds = dataset_cfg()
     p = ds["paths"]
     rows = read_jsonl(repo_path(p["accepted"]))
     gold_models = {teacher_cfg()["gold_model"]}
-    splits = split_rows(rows, ds["split"], ds["split"]["seed"], ds["split"]["ood_sources"], gold_models)
+    if freeze_eval and repo_path(p["test"]).exists():
+        splits = frozen_split(rows, p, gold_models)
+    else:
+        splits = split_rows(rows, ds["split"], ds["split"]["seed"], ds["split"]["ood_sources"], gold_models)
+    excluded = splits.pop("_excluded_ood", 0)
     for name in ["train", "validation", "test", "gold", "ood"]:
         write_jsonl(repo_path(p[name]), splits[name])
     manifest = run_metadata({
@@ -80,8 +84,35 @@ def prepare_data() -> dict:
         "counts": {k: len(v) for k, v in splits.items()},
         "by_task": {k: dict(Counter(r["task"]["task_type"] for r in v)) for k, v in splits.items()},
         "leakage": leakage_report(splits),
+        "frozen_eval": freeze_eval, "excluded_new_ood_rows": excluded,
         "as_of_date": ds["as_of_date"],
     })
     (repo_path(p["accepted"]).parent / "split_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
     log.info("prepare-data: %s", manifest["counts"])
     return manifest
+
+
+def frozen_split(rows: list[dict], p: dict, gold_models: set[str]) -> dict:
+    """Keep validation/test/OOD exactly as they are; every new row goes to train.
+
+    New rows whose chunk group is already in validation/test are kept out of train (leakage). New rows
+    from the OOD law are excluded entirely so the OOD set stays fixed and is never trained on.
+    """
+    from .split import group_key
+
+    ds = dataset_cfg()
+    ood_laws = set(ds["split"]["ood_sources"])
+    out = {k: read_jsonl(repo_path(p[k])) for k in ("validation", "test", "ood")}
+    held = {r["task"]["task_id"] for k in out for r in out[k]}
+    held_groups = {group_key(r) for k in ("validation", "test") for r in out[k]}
+    out["train"], excluded = [], 0
+    for r in rows:
+        if r["task"]["task_id"] in held:
+            continue
+        if r["task"]["source"]["law_id"] in ood_laws or group_key(r) in held_groups:
+            excluded += 1
+            continue
+        out["train"].append(r)
+    out["gold"] = [r for r in out["test"] if r.get("model") in gold_models or r["task"].get("origin") == "deterministic"]
+    out["_excluded_ood"] = excluded
+    return out

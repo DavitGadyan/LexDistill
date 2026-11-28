@@ -35,9 +35,11 @@ def describe(label: str, run: dict) -> dict:
                 "display": f"{CLAUDE_NAMES.get(model, model)} ({effort})", "exp": None}
     name, mode = label.split("@")
     m = re.search(r"(E\d+)", name)
-    exp = "E0" if name == "base" else (m.group(1) if m else name)
-    return {"family": "student", "series": f"Qwen3-4B · {MODE_NAMES.get(mode, mode)}", "variant": exp,
-            "display": f"Qwen3-4B {exp} ({MODE_NAMES.get(mode, mode)})", "exp": exp, "mode": mode}
+    exp = "E0" if name.startswith("base") else (m.group(1) if m else name)
+    size = re.search(r"qwen3-(\d+(?:\.\d+)?b)", name.lower())
+    base = f"Qwen3-{size.group(1).upper()}" if size else "Qwen3-4B"
+    return {"family": "student", "series": f"{base} · {MODE_NAMES.get(mode, mode)}", "variant": exp,
+            "display": f"{base} {exp} ({MODE_NAMES.get(mode, mode)})", "exp": exp, "mode": mode, "base": base}
 
 
 def load_runs() -> list[dict]:
@@ -50,6 +52,11 @@ def load_runs() -> list[dict]:
     return runs
 
 
+def _base_name(model_id: str | None) -> str | None:
+    m = re.search(r"qwen3-(\d+(?:\.\d+)?b)", (model_id or "").lower())
+    return f"Qwen3-{m.group(1).upper()}" if m else None
+
+
 def load_training() -> list[dict]:
     out = []
     for meta_p in sorted(repo_path("experiments").glob("*/meta.json")):
@@ -60,7 +67,8 @@ def load_training() -> list[dict]:
                     "vram": meta.get("vram"), "power": meta.get("power"), "base": meta.get("base_model_id"),
                     "base_revision": meta.get("base_revision"), "dataset_hash": meta.get("dataset_hash"),
                     "curve": [{k: c.get(k) for k in ("step", "epoch", "loss", "eval_loss", "learning_rate",
-                                                     "max_reserved_gb", "max_allocated_gb") if k in c} for c in curve]})
+                                                     "max_reserved_gb", "max_allocated_gb", "grad_norm") if k in c} for c in curve],
+                    "base_name": _base_name(meta.get("base_model_id"))})
     return out
 
 
@@ -123,6 +131,12 @@ def pick_examples(runs: list[dict], k: int = 6) -> list[dict]:
     return good[: k // 2] + bad[: k - k // 2]
 
 
+def _comparable(run: dict, counts: dict | None) -> bool:
+    """True when the run was scored on the current split size (older runs used a smaller split)."""
+    want = (counts or {}).get(run.get("split"))
+    return bool(want) and run.get("n") == want
+
+
 def build(out_dir: str | Path = "reports") -> dict:
     out = repo_path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -140,7 +154,8 @@ def build(out_dir: str | Path = "reports") -> dict:
                  "as_of_date": dataset_cfg()["as_of_date"], "dataset_hash": manifest.get("dataset_hash"),
                  "dataset_counts": manifest.get("counts"), "pricing_snapshot": pricing,
                  "benchmark": "ES-ImmTax (Spanish immigration + autónomo tax)"},
-        "runs": [{k: v for k, v in r.items() if k != "meta"} for r in runs],
+        "runs": [{k: v for k, v in r.items() if k != "meta"} | {"comparable": _comparable(r, manifest.get("counts"))}
+                 for r in runs],
         "general": general,
         "reference": load_reference(),
         "training": training,

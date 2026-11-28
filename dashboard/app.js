@@ -219,11 +219,14 @@ function renderScatter() {
 }
 
 /* ------------------------------------------------------------ 01 table */
+const noncomp = (r) => r.comparable === false;
 const COLS = [
-  ["display", "Model", (r) => `<span class="sw" style="background:${famColor(r.family)}"></span>${esc(r.series)}<span class="var">${esc(r.variant ?? "")}</span>`, "l"],
+  ["display", "Model", (r) => `<span class="sw" style="background:${famColor(r.family)}"></span>${esc(r.series)}<span class="var">${esc(r.variant ?? "")}</span>${noncomp(r) ? '<span class="badge" title="Scored on an older, smaller split; not comparable">old split</span>' : ""}`, "l"],
+  ["n", "n", (r) => int(r.n)],
   ["score", "Score", (r) => pct(r.score)], ["success_rate", "Success", (r) => pct(r.success_rate)],
   ["schema_validity", "Schema", (r) => pct(r.schema_validity)], ["evidence_validity", "Evidence", (r) => pct(r.evidence_validity)],
-  ["hallucination_rate", "Halluc.", (r) => pct(r.hallucination_rate)], ["critical_error_rate", "Crit. err", (r) => pct(r.critical_error_rate)],
+  ["hallucination_rate", "Halluc.", (r) => pct(r.hallucination_rate)], ["unsupported_citation_rate", "Unsupp. cite", (r) => pct(r.unsupported_citation_rate)],
+  ["pass@4", "pass@4", (r) => pct(r["pass@4"])], ["pass^4", "pass^4", (r) => pct(r["pass^4"])], ["brier", "Brier", (r) => num(r.brier, 3)], ["critical_error_rate", "Crit. err", (r) => pct(r.critical_error_rate)],
   ["abstention_recall", "Abstain rec.", (r) => pct(r.abstention_recall)], ["ece", "ECE", (r) => num(r.ece, 3)],
   ["latency_p50_s", "p50 s", (r) => num(r.latency_p50_s, 1)], ["output_tokens_mean", "Out tok", (r) => int(r.output_tokens_mean)],
   ["cost1k", "$/1k", (r) => (r.family === "claude" ? usd(r.cost_per_1k_requests_usd) : costPer1k(r) == null ? "local" : usd(costPer1k(r)))],
@@ -235,10 +238,10 @@ function renderTable() {
   const k = S.sort.key, val = (r) => (k === "cost1k" ? (r.family === "claude" ? r.cost_per_1k_requests_usd : costPer1k(r) ?? -1) : k === "display" ? r.display : r[k] ?? -Infinity);
   rs.sort((a, b) => { const va = val(a), vb = val(b); const c = typeof va === "string" ? va.localeCompare(vb) : va - vb; return S.sort.asc ? c : -c; });
   const head = "<thead><tr><th>#</th>" + COLS.map(([key, lab, , cls]) => `<th data-k="${key}" class="${cls || ""} ${S.sort.key === key ? "sorted" + (S.sort.asc ? " asc" : "") : ""}">${lab}</th>`).join("") + "</tr></thead>";
-  const body = "<tbody>" + rs.map((r, i) => `<tr><td>${i + 1}</td>` + COLS.map(([, , f, cls]) => `<td class="${cls || ""}">${f(r)}</td>`).join("") + "</tr>").join("") + "</tbody>";
+  const body = "<tbody>" + rs.map((r, i) => `<tr class="${noncomp(r) ? "noncomp" : ""}"><td>${i + 1}</td>` + COLS.map(([, , f, cls]) => `<td class="${cls || ""}">${f(r)}</td>`).join("") + "</tr>").join("") + "</tbody>";
   $("#lb").innerHTML = head + body;
   $("#lb").querySelectorAll("th[data-k]").forEach((th) => th.addEventListener("click", () => {
-    const key = th.dataset.k; S.sort = { key, asc: S.sort.key === key ? !S.sort.asc : key === "display" || /latency|ece|crit|halluc|cost|tok/.test(key) }; renderTable();
+    const key = th.dataset.k; S.sort = { key, asc: S.sort.key === key ? !S.sort.asc : key === "display" || /latency|ece|crit|halluc|cost|tok|unsupp|brier/.test(key) }; renderTable();
   }));
 }
 function renderPicker() {
@@ -380,33 +383,107 @@ function renderEfficiency() {
 }
 
 /* ------------------------------------------------------------ 05 training */
+const RUN_COLORS = ["--series-1", "--series-2", "--series-3", "#8e6bd1", "#c8a21a", "#d6477f", "#2aa5b8"];
+const runColor = (i) => { const v = RUN_COLORS[i % RUN_COLORS.length]; return v.startsWith("--") ? css(v) : v; };
+const GA = 8; // gradient-accumulation factor that transformers 5 sums into the logged loss
 function renderTraining() {
-  const sel = $("#c-train");
-  if (!D.training.length) { empty($("#loss"), "No training runs yet (lexdistill train)."); empty($("#vram"), ""); sel.innerHTML = ""; $("#train-tiles").innerHTML = ""; return; }
-  if (!sel.options.length) { sel.innerHTML = D.training.map((t, i) => `<option value="${i}">${esc(t.experiment)} · ${esc(t.run_id)}</option>`).join(""); sel.value = S.train; }
-  const t = D.training[S.train] || D.training[0];
-  const c = t.curve.filter((p) => p.loss != null || p.eval_loss != null);
-  if (!c.length) return empty($("#loss"), "Run has no logged loss.");
-  const smax = Math.max(...c.map((p) => p.step)), vals = c.flatMap((p) => [p.loss, p.eval_loss]).filter((v) => v != null);
-  let f = frame($("#loss"), { h: 300 });
-  let xs = linScale(0, smax, f.x0, f.x1), ys = linScale(Math.min(...vals) * 0.95, Math.max(...vals) * 1.03, f.y0, f.y1);
-  axes(f, xs, ys, { xticks: niceTicks(0, smax), yticks: niceTicks(ys.d[0], ys.d[1]), yfmt: (v) => v.toFixed(2), xlabel: "Optimizer step", ylabel: "Loss (response tokens)" });
-  const tr = c.filter((p) => p.loss != null), ev = c.filter((p) => p.eval_loss != null);
-  line(f.svg, tr.map((p) => [xs(p.step), ys(p.loss)]), css(COL.student));
-  if (ev.length) { line(f.svg, ev.map((p) => [xs(p.step), ys(p.eval_loss)]), css(COL.claude), { dash: "6 4" }); for (const p of ev) { marker(f.svg, "circle", xs(p.step), ys(p.eval_loss), 4, css(COL.claude)); hit(f.svg, xs(p.step), ys(p.eval_loss), 9, `step ${p.step}`, [["eval loss", num(p.eval_loss, 3)]]); } }
-  legendKey($("#loss-legend"), [{ label: "train loss", color: COL.student, kind: "line" }, { label: "eval loss", color: COL.claude, kind: "line", dash: "6 4" }]);
-  const vr = c.filter((p) => p.max_reserved_gb != null);
-  if (vr.length) {
-    f = frame($("#vram"), { h: 180, mb: 30 });
-    xs = linScale(0, smax, f.x0, f.x1); ys = linScale(0, 16, f.y0, f.y1);
-    axes(f, xs, ys, { xticks: niceTicks(0, smax), yticks: [0, 4, 8, 12, 16], yfmt: (v) => v + "" });
-    line(f.svg, [[f.x0, ys(16)], [f.x1, ys(16)]], css("--critical"), { dash: "3 4", width: 1 });
-    svgEl("text", { x: f.x1 - 4, y: ys(16) + 12, "text-anchor": "end" }, f.svg).textContent = "16 GB card";
-    line(f.svg, vr.map((p) => [xs(p.step), ys(p.max_reserved_gb)]), css(COL.student));
-  } else empty($("#vram"), "No VRAM samples.");
+  const sel = $("#c-train"), T = D.training;
+  const hide = (S.trHidden ||= new Set());
+  if (!T.length) { for (const id of ["loss", "gradn", "lr", "vram"]) empty($("#" + id), "No training runs yet (lexdistill train)."); sel.innerHTML = ""; $("#train-tiles").innerHTML = ""; $("#loss-legend").innerHTML = ""; return; }
+  if (!sel.options.length) { sel.innerHTML = T.map((t, i) => `<option value="${i}">${esc(t.experiment)} · ${esc(t.run_id)}</option>`).join(""); sel.value = S.train; }
+  const vis = T.map((t, i) => [t, i]).filter(([t]) => !hide.has(t.run_id));
+  const lg = $("#loss-legend");
+  lg.innerHTML = T.map((t, i) => `<button type="button" class="key ${hide.has(t.run_id) ? "off" : ""}" data-r="${esc(t.run_id)}"><svg viewBox="0 0 22 12"><line x1="1" y1="6" x2="21" y2="6" stroke="${runColor(i)}" stroke-width="2.5"/></svg>${esc(t.experiment)}${t.base_name ? " · " + esc(t.base_name) : ""}</button>`).join("");
+  lg.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { const r = b.dataset.r; hide.has(r) ? hide.delete(r) : hide.add(r); renderTraining(); }));
+  const smax = Math.max(1, ...vis.flatMap(([t]) => t.curve.map((p) => p.step)));
+  // generic multi-run line chart; get(p) returns y or null
+  const multi = (id, get, { h = 240, ylabel = "", yfmt = (v) => v.toFixed(2), dashFn, zero = false, ref } = {}) => {
+    const el = $("#" + id);
+    const series = vis.map(([t, i]) => ({ t, i, pts: t.curve.map((p) => [p.step, get(p, "a")]).filter((q) => q[1] != null && !isNaN(q[1])) }));
+    const dashed = dashFn ? vis.map(([t, i]) => ({ t, i, pts: t.curve.map((p) => [p.step, dashFn(p)]).filter((q) => q[1] != null && !isNaN(q[1])) })) : [];
+    const all = [...series, ...dashed].flatMap((s) => s.pts.map((q) => q[1]));
+    if (!all.length) return empty(el, "No data logged for the selected runs.");
+    let lo = zero ? 0 : Math.min(...all), hi = Math.max(...all, ref ?? -Infinity); const pad = (hi - lo) * 0.05 || 1; if (!zero) lo -= pad; hi += pad;
+    const f = frame(el, { h, mb: 34 }), xs = linScale(0, smax, f.x0, f.x1), ys = linScale(lo, hi, f.y0, f.y1);
+    axes(f, xs, ys, { xticks: niceTicks(0, smax), yticks: niceTicks(lo, hi), yfmt, xlabel: "Optimizer step", ylabel });
+    if (ref != null) { line(f.svg, [[f.x0, ys(ref)], [f.x1, ys(ref)]], css("--critical"), { dash: "3 4", width: 1 }); svgEl("text", { x: f.x1 - 4, y: ys(ref) + 12, "text-anchor": "end" }, f.svg).textContent = ref + " GB card"; }
+    for (const s of series) { const c = runColor(s.i); if (s.pts.length > 1) line(f.svg, s.pts.map((q) => [xs(q[0]), ys(q[1])]), c, { width: 1.8 }); for (const q of s.pts.length < 60 ? s.pts : []) { marker(f.svg, "circle", xs(q[0]), ys(q[1]), 2.5, c); hit(f.svg, xs(q[0]), ys(q[1]), 8, `${s.t.experiment} · step ${q[0]}`, [[ylabel || id, yfmt(q[1])]]); } }
+    for (const s of dashed) { const c = runColor(s.i); line(f.svg, s.pts.map((q) => [xs(q[0]), ys(q[1])]), c, { dash: "6 4", width: 1.8 }); for (const q of s.pts) { marker(f.svg, "circle", xs(q[0]), ys(q[1]), 3.5, c); hit(f.svg, xs(q[0]), ys(q[1]), 9, `${s.t.experiment} · step ${q[0]}`, [["eval loss", q[1].toFixed(3)]]); } }
+  };
+  multi("loss", (p) => (p.loss != null ? p.loss / GA : null), { h: 300, ylabel: "Loss per token", dashFn: (p) => p.eval_loss });
+  multi("gradn", (p) => p.grad_norm, { ylabel: "Grad norm" });
+  multi("lr", (p) => p.learning_rate, { ylabel: "Learning rate", yfmt: (v) => v.toExponential(1) });
+  multi("vram", (p) => p.max_reserved_gb, { ylabel: "GB", zero: true, yfmt: (v) => v.toFixed(0), ref: 16 });
+  const t = T[S.train] || T[0];
   $("#train-tiles").innerHTML = [[int(t.train_examples), "train examples"], [t.runtime_s ? (t.runtime_s / 3600).toFixed(2) + " h" : "—", "runtime"],
-    [t.vram?.max_reserved_gb != null ? num(t.vram.max_reserved_gb, 1) + " GB" : "—", "peak reserved VRAM"], [t.power?.avg_power_w != null ? Math.round(t.power.avg_power_w) + " W" : "—", "avg GPU power"]]
+    [t.vram?.max_reserved_gb != null ? num(t.vram.max_reserved_gb, 1) + " GB" : "—", "peak reserved VRAM"], [t.power?.avg_power_w != null ? Math.round(t.power.avg_power_w) + " W" : "—", "avg GPU power"],
+    [(() => { const e = t.curve.filter((p) => p.eval_loss != null).pop(); return e ? num(e.eval_loss, 3) : "—"; })(), "final eval loss"]]
     .map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+}
+
+/* ------------------------------------------------------------ 09 scaling */
+const SPLITS3 = ["test", "gold", "ood"];
+const BASE_COLORS = { "Qwen3-4B": "--series-1", "Qwen3-8B": "--series-3" };
+function trainRows(r) { const t = D.training.find((t) => t.experiment === r.exp && (t.base_name || "Qwen3-4B") === (r.base || "Qwen3-4B") && t.train_examples != null); return t?.train_examples ?? null; }
+function renderScale() {
+  const key = ($("#c-sm") || {}).value || "score", lab = { score: "Score", success_rate: "Success rate", critical_error_rate: "Critical-error rate" }[key];
+  const grid = $("#scale-grid"); grid.innerHTML = "";
+  const stud = D.runs.filter((r) => r.family === "student");
+  const bases = [...new Set(stud.map((r) => r.base || "Qwen3-4B"))].sort();
+  const worse = key === "critical_error_rate";
+  const best = (rs) => rs.reduce((b, r) => (b == null || (worse ? r[key] < b[key] : r[key] > b[key]) ? r : b), null);
+  for (const sp of SPLITS3) {
+    const box = document.createElement("div"); box.innerHTML = `<h3>${sp}</h3><div class="chart"></div>`; grid.appendChild(box);
+    const el = box.querySelector(".chart"), rs = stud.filter((r) => r.split === sp && r.comparable !== false && r[key] != null);
+    const pts = {}; // base -> exp -> best run
+    for (const r of rs.filter((r) => r.exp !== "E0")) { const n = trainRows(r); if (n == null) continue; const b = r.base || "Qwen3-4B"; const cur = pts[b]?.[r.exp]; if (!cur || best([cur.r, r]) === r) (pts[b] ||= {})[r.exp] = { r, n }; }
+    const refs = {}; for (const b of bases) { const e0 = best(rs.filter((r) => r.exp === "E0" && (r.base || "Qwen3-4B") === b)); if (e0) refs[b] = e0; }
+    const xsAll = Object.values(pts).flatMap((o) => Object.values(o).map((w) => w.n)), ysAll = [...Object.values(pts).flatMap((o) => Object.values(o).map((w) => w.r[key])), ...Object.values(refs).map((r) => r[key])];
+    if (!xsAll.length && !ysAll.length) { empty(el, `No comparable ${sp} runs.`); continue; }
+    const xmax = Math.max(...xsAll, 100) * 1.08, f = frame(el, { h: 260, mb: 38 });
+    const xs = linScale(0, xmax, f.x0, f.x1), ys = linScale(0, 1, f.y0, f.y1);
+    axes(f, xs, ys, { xticks: niceTicks(0, xmax, 4), yticks: [0, .25, .5, .75, 1], yfmt: (v) => Math.round(v * 100) + "%", xlabel: "Training examples", ylabel: lab });
+    for (const [b, r] of Object.entries(refs)) { const c = css(BASE_COLORS[b] || COL.neutral); line(f.svg, [[f.x0, ys(r[key])], [f.x1, ys(r[key])]], c, { dash: "5 4", width: 1.4, opacity: .8 }); svgEl("text", { x: f.x1 - 3, y: ys(r[key]) - 4, "text-anchor": "end", fill: c }, f.svg).textContent = `${b} base`; }
+    for (const [b, o] of Object.entries(pts)) { const c = css(BASE_COLORS[b] || COL.student), rows = Object.values(o).sort((a, z) => a.n - z.n); if (rows.length > 1) line(f.svg, rows.map((w) => [xs(w.n), ys(w.r[key])]), c);
+      for (const { r, n } of rows) { marker(f.svg, "circle", xs(n), ys(r[key]), 4.5, c); hit(f.svg, xs(n), ys(r[key]), 10, `${b} ${r.exp}`, [[lab, pct(r[key])], ["train examples", int(n)], ["n eval", r.n]]); } }
+  }
+  legendKey($("#scale-legend"), [...bases.map((b) => ({ label: b + " distilled", color: BASE_COLORS[b] || COL.student, kind: "line" })), ...bases.map((b) => ({ label: b + " base (E0)", color: BASE_COLORS[b] || COL.student, kind: "line", dash: "5 4" }))]);
+  // grouped bars: every model x split, for score / success / critical error
+  const models = []; for (const r of stud) { const k = r.label; if (!models.find((m) => m.label === k)) models.push({ label: k, r }); }
+  const groups = []; for (const sp of SPLITS3) for (const [m, name] of [["score", "Score"], ["success_rate", "Success"], ["critical_error_rate", "Crit. err"]]) groups.push({ sp, m, name });
+  const bel = $("#bars");
+  if (!models.length) { empty(bel, "No student runs."); return; }
+  const f = frame(bel, { h: 340, mb: 60, ml: 46 }), xs = linScale(0, groups.length, f.x0, f.x1), ys = linScale(0, 1, f.y0, f.y1);
+  axes(f, xs, ys, { xticks: [], yticks: [0, .25, .5, .75, 1], yfmt: (v) => Math.round(v * 100) + "%" });
+  const gw = (f.x1 - f.x0) / groups.length, bw = Math.max(3, Math.min(18, (gw - 6) / models.length));
+  const defs = svgEl("defs", {}, f.svg); const pat = svgEl("pattern", { id: "hatch", width: 5, height: 5, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs); svgEl("rect", { width: 5, height: 5, fill: css("--bg") }, pat); svgEl("rect", { width: 2, height: 5, fill: css("--neutral-mark") }, pat);
+  groups.forEach((g, gi) => {
+    const gx = f.x0 + gi * gw + (gw - bw * models.length) / 2;
+    models.forEach((md, mi) => {
+      const r = D.runs.find((x) => x.label === md.label && x.split === g.sp); if (!r || r[g.m] == null) return;
+      const c = runColor(mi), y = ys(r[g.m]), bad = noncomp(r);
+      svgEl("rect", { x: gx + mi * bw, y, width: bw - 1, height: Math.max(0.5, f.y0 - y), fill: bad ? "url(#hatch)" : c, stroke: bad ? c : "none", "stroke-width": 1, opacity: g.m === "critical_error_rate" ? .7 : 1 }, f.svg);
+      const hz = svgEl("rect", { x: gx + mi * bw, y: f.y1, width: bw - 1, height: f.y0 - f.y1, fill: "transparent" }, f.svg);
+      hz.addEventListener("pointermove", (e) => showTip(e, r.display, [[`${g.sp} · ${g.name}`, pct(r[g.m])], ["n", r.n], ["comparable", bad ? "no (old split)" : "yes"]])); hz.addEventListener("pointerleave", hideTip);
+    });
+    svgEl("text", { x: f.x0 + gi * gw + gw / 2, y: f.y0 + 14, "text-anchor": "middle", style: "font-size:10.5px" }, f.svg).textContent = g.name;
+    if (gi % 3 === 1) svgEl("text", { x: f.x0 + gi * gw + gw / 2, y: f.y0 + 32, "text-anchor": "middle", class: "axis-label" }, f.svg).textContent = g.sp.toUpperCase();
+  });
+  legendKey($("#bars-legend"), models.map((m, i) => ({ label: m.r.display + (D.runs.some((x) => x.label === m.label && noncomp(x)) ? " (old split, hatched)" : ""), color: runColor(i) , shape: "square" })).map((it, i) => (RUN_COLORS[i % RUN_COLORS.length].startsWith("--") ? it : { ...it, color: "--neutral-mark", _c: runColor(i) })));
+  $("#bars-legend").querySelectorAll(".key svg").forEach((s, i) => { const el = s.querySelector("[fill]:not([fill='none'])"); if (el) el.setAttribute("fill", runColor(i)); });
+  const old = D.runs.filter(noncomp).length;
+  $("#scale-note").textContent = old ? `${old} run records were scored on an older, smaller split (n differs from the current split size) and are excluded from the curves. Qwen3-8B appears once its runs exist.` : "";
+}
+
+/* ------------------------------------------------------------ 10 heatmap */
+function renderHeat() {
+  const rs = runsIn(S.split).filter((r) => r.per_task);
+  const tasks = Object.keys(TASK_NAMES).filter((t) => rs.some((r) => r.per_task?.[t]?.primary != null));
+  if (!rs.length || !tasks.length) { $("#heat").innerHTML = ""; return; }
+  const col = (v) => `color-mix(in srgb, ${css("--series-1")} ${Math.round(8 + 80 * v)}%, ${css("--surface-1")})`;
+  const head = `<thead><tr><th class="l">Run (${esc(S.split)})</th>${tasks.map((t) => `<th class="v">${esc(TASK_NAMES[t])}</th>`).join("")}</tr></thead>`;
+  const body = "<tbody>" + rs.slice().sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).map((r) => `<tr class="${noncomp(r) ? "noncomp" : ""}"><td class="l">${esc(r.display)}${noncomp(r) ? '<span class="badge">old split</span>' : ""}</td>` + tasks.map((t) => { const p = r.per_task[t]; const v = p?.primary; return v == null ? '<td class="cell">—</td>' : `<td class="cell" style="background:${noncomp(r) ? "transparent" : col(v)}" title="${esc(TASK_NAMES[t])}: n=${p.n}, success ${pct(p.success_rate)}">${Math.round(v * 100)}</td>`; }).join("") + "</tr>").join("") + "</tbody>";
+  $("#heat").innerHTML = head + body;
 }
 
 /* ------------------------------------------------------------ 06 economics */
@@ -514,7 +591,7 @@ function renderExamples() {
 /* ------------------------------------------------------------ wiring */
 function renderAll() {
   renderHero(); renderPicker(); renderScatter(); renderTable(); renderDelta(); renderScaling();
-  renderReliability(); renderEfficiency(); renderTraining(); renderCalc(); renderSpend(); renderGeneral(); renderExamples();
+  renderReliability(); renderEfficiency(); renderTraining(); renderScale(); renderHeat(); renderCalc(); renderSpend(); renderGeneral(); renderExamples();
 }
 function bind() {
   const splits = [...new Set(D.runs.map((r) => r.split))];
@@ -531,6 +608,7 @@ function bind() {
   $("#c-x").addEventListener("change", (e) => { S.x = e.target.value; renderScatter(); });
   $("#c-mode").addEventListener("change", (e) => { S.mode = e.target.value; renderDelta(); });
   $("#c-train").addEventListener("change", (e) => { S.train = +e.target.value; renderTraining(); });
+  $("#c-sm").addEventListener("change", renderScale);
   document.querySelectorAll("[data-scale]").forEach((b) => b.addEventListener("click", () => { S.scale = b.dataset.scale; document.querySelectorAll("[data-scale]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); }); renderScatter(); }));
   document.querySelectorAll("[data-rows]").forEach((b) => b.addEventListener("click", () => { S.rows = b.dataset.rows; document.querySelectorAll("[data-rows]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); }); renderTable(); }));
   $("#picker-reset").addEventListener("click", () => { S.hidden.clear(); renderPicker(); renderScatter(); renderTable(); });

@@ -27,10 +27,10 @@ training:
   weight_decay: 0.01
   lr_scheduler_type: "cosine"
   gradient_checkpointing: true
-  logging_steps: 10
+  logging_steps: 5
   eval_strategy: "steps"
-  eval_steps: 100
-  save_steps: 100
+  eval_steps: 25                 # dense eval_loss curve for the dashboard
+  save_steps: 50
   save_total_limit: 3
   bf16: true
   fp16: false

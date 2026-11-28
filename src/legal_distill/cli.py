@@ -166,19 +166,19 @@ def generate(stage: str = typer.Option("all", help="questions | answers | critiq
     con.print_json(json.dumps(out, default=str))
 
 
-def _session_jobs(gen, stage: str, examples: int, per_chunk: int):
+def _session_jobs(gen, stage: str, examples: int, per_chunk: int, det_fraction: float = 0.27):
     """Same task selection as `generate`, for the session-teacher channel."""
     from .data.builder import load_chunks, sample_chunks_for_questions
     from .teacher.generator import load_tasks
 
     if stage == "questions":
         det = [t for t in load_tasks() if t.origin == "deterministic"] if repo_path(dataset_cfg()["paths"]["tasks"]).exists() else []
-        n_llm = max(0, examples - min(len(det), int(examples * 0.27)))
+        n_llm = max(0, examples - min(len(det), int(examples * det_fraction)))
         chunks = [c for c in load_chunks() if not c.law_id.startswith("CURATED")]
         return list(gen.question_jobs(sample_chunks_for_questions(chunks, max(1, -(-n_llm // per_chunk))), per_chunk))
     tasks = load_tasks()
     if stage == "answers":
-        det = [t for t in tasks if t.origin == "deterministic"][: int(examples * 0.27)]
+        det = [t for t in tasks if t.origin == "deterministic"][: int(examples * det_fraction)]
         llm = [t for t in tasks if t.origin != "deterministic"][: examples - len(det)]
         return list(gen.answer_jobs(det + llm))
     return list(gen.critique_jobs({t.task_id: t for t in tasks}))
@@ -187,13 +187,14 @@ def _session_jobs(gen, stage: str, examples: int, per_chunk: int):
 @app.command("teacher-export")
 def teacher_export(stage: str = typer.Option(..., help="questions | answers | critique"),
                    examples: int = typer.Option(100), per_chunk: int = 6, batch_size: int = 40,
+                   det_fraction: float = typer.Option(0.27, help="share of code-verified deterministic tasks"),
                    question_model: Optional[str] = typer.Option(None, help="override model for the questions stage")):
     """Export pending teacher jobs to data/session_teacher/inbox for a Claude Code session (no API key)."""
     from .teacher.generator import Generator
     from .teacher.session_teacher import export_jobs
 
     gen = Generator(0, dry_run=True)
-    jobs = _session_jobs(gen, stage, examples, per_chunk)
+    jobs = _session_jobs(gen, stage, examples, per_chunk, det_fraction)
     if question_model and stage == "questions":
         jobs = [j[:3] + (question_model,) + j[4:] for j in jobs]
     paths = export_jobs(gen.store, jobs, gen.system, batch_size)
@@ -202,14 +203,15 @@ def teacher_export(stage: str = typer.Option(..., help="questions | answers | cr
 
 @app.command("teacher-import")
 def teacher_import(stage: str = typer.Option(..., help="questions | answers | critique"),
-                   examples: int = typer.Option(100), per_chunk: int = 6):
+                   examples: int = typer.Option(100), per_chunk: int = 6,
+                   det_fraction: float = typer.Option(0.27, help="must match teacher-export")):
     """Validate + import session-teacher outputs (outbox) into the teacher store, then export raw."""
     from .data.builder import append_tasks, load_chunks
     from .teacher.generator import Generator, export_raw, load_tasks, questions_to_tasks
     from .teacher.session_teacher import import_outputs
 
     gen = Generator(0, dry_run=True)
-    jobs = _session_jobs(gen, stage, examples, per_chunk)
+    jobs = _session_jobs(gen, stage, examples, per_chunk, det_fraction)
     index = {j[0]: j for j in jobs}
     if stage == "questions":  # accept any chunk's question job, not only the current sample
         from .data.builder import load_chunks as lc
@@ -233,11 +235,11 @@ def validate(input: Optional[str] = typer.Option(None, help="raw teacher JSONL (
 
 
 @app.command("prepare-data")
-def prepare_data():
+def prepare_data(freeze_eval: bool = typer.Option(False, help="keep current val/test/OOD; new rows go to train only")):
     """Leakage-safe train/validation/test/gold/OOD splits + dataset hash."""
     from .data.pipeline import prepare_data as run
 
-    con.print_json(json.dumps(run(), default=str))
+    con.print_json(json.dumps(run(freeze_eval), default=str))
 
 
 @app.command()
