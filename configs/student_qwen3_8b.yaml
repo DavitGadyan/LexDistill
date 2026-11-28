@@ -18,7 +18,7 @@ lora:
   target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]  # E2: + MLP
 
 training:
-  max_seq_length: 3584           # 4096 OOM'd at step 54 on the longest rows; run_gpu_e3_8b.sh retries 3072 in a fresh process
+  max_seq_length: 3072           # 4096 OOM'd at step 54 on the longest rows; run_gpu_e3_8b.sh retries 3072 in a fresh process
   per_device_train_batch_size: 1
   gradient_accumulation_steps: 8
   learning_rate: 0.0001

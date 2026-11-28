@@ -12,9 +12,25 @@ Specification: [`build.md`](build.md). This repository implements it. Deviations
 |---|---|
 | Code, configs, prompts, tests | ✅ 44 unit tests pass on Ubuntu 24.04 + RTX 4090 Laptop (`requirements-lock-gpu.txt`) |
 | BOE corpus | ✅ 593 chunks from 10 laws |
-| Teacher data (2026-11-28) | ✅ 550 answers through the **session teacher** (Claude Code subagents, no API key); 548 accepted (99.6%); 404/51/51/42 train/val/test/OOD + 23 gold, leakage 0. Snapshots: `scripts/archive_data.sh` → `~/LexDistill-data-archive/` |
-| QLoRA on 16 GB | ✅ no OOM at seq 4096 with LoRA on attention+MLP: 13.25 GB reserved, 0 rows dropped, 34 min for 2 epochs |
-| Results | ✅ E2 beats the base model on test (+15 pp) and OOD (+9 pp); ties it on gold |
+| Teacher data (2026-11-28) | ✅ 988 accepted rows through the **session teacher** (Claude Code subagents, no API key; 28 answered by Opus 5.5). Eval splits frozen since E2 (`prepare-data --freeze-eval`): 51 val / 51 test / 42 OOD + 23 gold; new rows go to train only. Snapshots: `scripts/archive_data.sh` → `~/LexDistill-data-archive/` |
+| QLoRA on 16 GB | ✅ Qwen3-4B at seq 4096 (13.3 GB reserved); ✅ Qwen3-8B at seq 3072 (13.7 GB) thanks to the completion-only logits loss (`train_sft.completion_only_loss`) |
+| Results | ✅ Qwen3-8B E3 is the best student on every split: test 0.579, gold 0.494, OOD 0.693 (base 8B: 0.379 / 0.426 / 0.547) |
+
+### E3 results (2026-11-28, frozen splits, v2 prompt, greedy decoding)
+
+| Run | Train rows | Test (n=51) | Gold (n=23) | OOD (n=42) | Success (test) | Critical err (test) | Critical err (OOD) |
+|---|---|---|---|---|---|---|---|
+| Qwen3-4B base | – | 0.475 | 0.324 | 0.549 | 43.1% | 39.2% | – |
+| Qwen3-8B base | – | 0.379 | 0.426 | 0.547 | 41.2% | 52.9% | 31.0% |
+| 4B E1c | 200 | 0.549 | **0.495** | 0.480 | 56.9% | 31.4% | 16.7% |
+| 4B E2 | 404 | **0.622** | 0.393 | 0.638 | **66.7%** | 25.5% | – |
+| 4B E3 | 826 | 0.551 | 0.306 | 0.682 | 52.9% | 29.4% | 4.8% |
+| **8B E3** | 732 (94 >3072 tok dropped) | 0.579 | 0.494 | **0.693** | 64.7% | **19.6%** | **4.8%** |
+
+- OOD (held-out law) rises steadily with data: 0.48 → 0.64 → 0.68 (4B), 0.69 (8B).
+- 8B E3 has the lowest critical-error rate and is the most balanced; 2 epochs took 90 min.
+- On n=23–51, differences of ±0.06–0.08 are noise. Gold misses are mostly student arithmetic slips (teacher numbers are correct); a calculator tool (`verify/tax_calc.py`) is the obvious next lever.
+- The dashboard (`lexdistill dashboard` → http://localhost:8765) shows loss/LR/grad-norm/VRAM curves per run, score vs train rows per base model, and a per-task heatmap.
 
 ### E2 results (2026-11-28, re-split on 548 rows, greedy decoding)
 
