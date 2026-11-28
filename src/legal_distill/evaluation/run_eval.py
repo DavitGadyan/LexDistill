@@ -42,8 +42,11 @@ def load_split(split: str) -> list[dict]:
 def run_label(model_spec: str, mode: str) -> str:
     if model_spec.startswith("claude:"):
         return slug(model_spec.split(":", 1)[1])
+    from ..training.format_dataset import student_prompt_version
+
     name = "base" if model_spec == "base" else Path(model_spec).name
-    return slug(f"{name}@{mode}")
+    pv = student_prompt_version()
+    return slug(f"{name}@{mode}" + ("" if pv == "v1" else f"+prompt{pv}"))
 
 
 def _student_cfg() -> dict:
@@ -61,7 +64,8 @@ def _local_backend(model_spec: str, mode: str):
         meta = json.loads((Path(adapter) / "lexdistill_meta.json").read_text())
         base = meta.get("base_model_id", base)
     return HFBackend(base, adapter=adapter, enable_thinking=(mode == "think"),
-                     max_new_tokens=eval_cfg()["decoding"]["max_new_tokens"])
+                     max_new_tokens=eval_cfg()["decoding"]["max_new_tokens"],
+                     revision=s.get("revision", "main"), schema_in_prompt=(mode == "schema_prompt"))
 
 
 def predict_local(model_spec: str, mode: str, items: list[dict], out_path: Path, passk_cfg: dict | None):

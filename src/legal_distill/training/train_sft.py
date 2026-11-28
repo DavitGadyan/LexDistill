@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import time
 from pathlib import Path
 
@@ -117,13 +118,14 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
     args = TrainingArguments(
         output_dir=str(out_dir), per_device_train_batch_size=t["per_device_train_batch_size"],
         per_device_eval_batch_size=1, gradient_accumulation_steps=t["gradient_accumulation_steps"],
-        learning_rate=t["learning_rate"], num_train_epochs=t["num_train_epochs"], warmup_ratio=t["warmup_ratio"],
+        learning_rate=t["learning_rate"], num_train_epochs=t["num_train_epochs"], warmup_steps=float(t["warmup_ratio"]),  # transformers 5: float<1 = ratio
         weight_decay=t["weight_decay"], lr_scheduler_type=t["lr_scheduler_type"],
         gradient_checkpointing=t["gradient_checkpointing"], logging_steps=t["logging_steps"],
         eval_strategy=t["eval_strategy"] if val_ex else "no", eval_steps=t["eval_steps"],
         save_steps=t["save_steps"], save_total_limit=t["save_total_limit"], bf16=use_bf16, fp16=not use_bf16,
         optim=t["optim"], seed=t["seed"], report_to=[], remove_unused_columns=False,
         load_best_model_at_end=bool(val_ex), metric_for_best_model="eval_loss" if val_ex else None,
+        max_steps=int(os.getenv("LEXDISTILL_MAX_STEPS", "-1")),  # smoke runs only; -1 = full epochs
     )
     strip = lambda exs: [{k: v for k, v in e.items() if k not in ("task_id", "n_prompt")} for e in exs]
     trainer = KDTrainer(model=model, args=args, train_dataset=strip(train_ex), eval_dataset=strip(val_ex) or None,

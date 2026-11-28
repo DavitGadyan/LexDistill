@@ -42,3 +42,9 @@ results_bundle*.tar.gz
 .vscode/
 dashboard/dashboard_data.json
 .playwright-mcp/
+
+# session-teacher batches (contain teacher outputs); keep the brief
+data/session_teacher/*
+!data/session_teacher/BRIEF.md
+mlflow.db
+mlruns/

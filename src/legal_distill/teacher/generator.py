@@ -214,7 +214,7 @@ class Generator:
         rng = random.Random(seed)
         for t in tasks:
             tt = t.task_type.value if hasattr(t.task_type, "value") else t.task_type
-            gold = t.difficulty == "hard" or rng.random() < self.cfg["gold_fraction"]
+            gold = (self.cfg.get("hard_always_gold", True) and t.difficulty == "hard") or rng.random() < self.cfg["gold_fraction"]
             model = self.cfg["gold_model"] if gold else self.cfg["bulk_model"]
             effort = self.cfg["gold_effort"] if gold else self.cfg["bulk_effort"]
             yield (f"a:{self.pv}:{t.task_id}", "answers", t.task_id, model, render_answer_prompt(t),
@@ -274,6 +274,7 @@ def export_raw(store: Store, out_path: str | Path) -> int:
             "usage": {"input_tokens": r["input_tokens"], "output_tokens": r["output_tokens"]},
             "cost_usd": r["cost_usd"], "latency_s": r["latency_s"], "stop_reason": r["stop_reason"],
             "fallback_used": bool(r["fallback_used"]), "critique": crit.get(r["task_id"]), "ts": r["ts"],
+            "teacher_channel": json.loads(r["request"] or "{}").get("channel", "anthropic_api"),
         })
     out = repo_path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)

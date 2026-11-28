@@ -29,10 +29,46 @@ STUDENT_SYSTEM = (
 )
 
 
+def student_prompt_version() -> str:
+    """v1 = teacher's user prompt only (no schema shown). v2 = + compact key/enum hint (LEXDISTILL_STUDENT_PROMPT=v2)."""
+    import os
+
+    return os.getenv("LEXDISTILL_STUDENT_PROMPT", "v1")
+
+
+def schema_hint(task_type: str) -> str:
+    """Compact rendering of the answer schema: keys (``?`` = optional) and allowed enum values, ~150-250 tokens."""
+    from ..data.schemas import answer_model_for
+
+    sch = answer_model_for(task_type).model_json_schema()
+    defs = sch.get("$defs", {})
+
+    def walk(node, depth=0):
+        if "$ref" in node:
+            node = defs[node["$ref"].split("/")[-1]]
+        if "enum" in node or "const" in node:
+            return "|".join(map(str, node.get("enum", [node.get("const")])))
+        if node.get("type") == "array":
+            return "[" + walk(node.get("items", {}), depth) + "]"
+        if "anyOf" in node:
+            return " or ".join(walk(n, depth) for n in node["anyOf"])
+        if node.get("type") == "object" or "properties" in node:
+            req = set(node.get("required", []))
+            return "{" + ", ".join(f"{k}{'' if k in req else '?'}: {walk(v, depth + 1)}"
+                                   for k, v in node.get("properties", {}).items()) + "}"
+        return node.get("type", "any")
+
+    return "JSON KEYS (exactly these; ? = optional; a|b = allowed values):\n" + walk(sch)
+
+
 def build_messages(task: TaskRecord) -> list[dict[str, str]]:
     from ..teacher.generator import render_answer_prompt  # same user prompt as the teacher saw
 
-    return [{"role": "system", "content": STUDENT_SYSTEM}, {"role": "user", "content": render_answer_prompt(task)}]
+    user = render_answer_prompt(task)
+    if student_prompt_version() == "v2":
+        tt = task.task_type.value if hasattr(task.task_type, "value") else task.task_type
+        user += "\n\n" + schema_hint(tt)
+    return [{"role": "system", "content": STUDENT_SYSTEM}, {"role": "user", "content": user}]
 
 
 def target_text(answer: dict) -> str:

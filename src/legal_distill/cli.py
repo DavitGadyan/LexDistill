@@ -166,6 +166,64 @@ def generate(stage: str = typer.Option("all", help="questions | answers | critiq
     con.print_json(json.dumps(out, default=str))
 
 
+def _session_jobs(gen, stage: str, examples: int, per_chunk: int):
+    """Same task selection as `generate`, for the session-teacher channel."""
+    from .data.builder import load_chunks, sample_chunks_for_questions
+    from .teacher.generator import load_tasks
+
+    if stage == "questions":
+        det = [t for t in load_tasks() if t.origin == "deterministic"] if repo_path(dataset_cfg()["paths"]["tasks"]).exists() else []
+        n_llm = max(0, examples - min(len(det), int(examples * 0.27)))
+        chunks = [c for c in load_chunks() if not c.law_id.startswith("CURATED")]
+        return list(gen.question_jobs(sample_chunks_for_questions(chunks, max(1, -(-n_llm // per_chunk))), per_chunk))
+    tasks = load_tasks()
+    if stage == "answers":
+        det = [t for t in tasks if t.origin == "deterministic"][: int(examples * 0.27)]
+        llm = [t for t in tasks if t.origin != "deterministic"][: examples - len(det)]
+        return list(gen.answer_jobs(det + llm))
+    return list(gen.critique_jobs({t.task_id: t for t in tasks}))
+
+
+@app.command("teacher-export")
+def teacher_export(stage: str = typer.Option(..., help="questions | answers | critique"),
+                   examples: int = typer.Option(100), per_chunk: int = 6, batch_size: int = 40,
+                   question_model: Optional[str] = typer.Option(None, help="override model for the questions stage")):
+    """Export pending teacher jobs to data/session_teacher/inbox for a Claude Code session (no API key)."""
+    from .teacher.generator import Generator
+    from .teacher.session_teacher import export_jobs
+
+    gen = Generator(0, dry_run=True)
+    jobs = _session_jobs(gen, stage, examples, per_chunk)
+    if question_model and stage == "questions":
+        jobs = [j[:3] + (question_model,) + j[4:] for j in jobs]
+    paths = export_jobs(gen.store, jobs, gen.system, batch_size)
+    con.print_json(json.dumps({"jobs": len(jobs), "batches": [str(p) for p in paths]}))
+
+
+@app.command("teacher-import")
+def teacher_import(stage: str = typer.Option(..., help="questions | answers | critique"),
+                   examples: int = typer.Option(100), per_chunk: int = 6):
+    """Validate + import session-teacher outputs (outbox) into the teacher store, then export raw."""
+    from .data.builder import append_tasks, load_chunks
+    from .teacher.generator import Generator, export_raw, load_tasks, questions_to_tasks
+    from .teacher.session_teacher import import_outputs
+
+    gen = Generator(0, dry_run=True)
+    jobs = _session_jobs(gen, stage, examples, per_chunk)
+    index = {j[0]: j for j in jobs}
+    if stage == "questions":  # accept any chunk's question job, not only the current sample
+        from .data.builder import load_chunks as lc
+        index = {j[0]: j for j in gen.question_jobs(lc(), per_chunk)}
+    out = import_outputs(gen.store, index, gen.pv, stage=stage)
+    if stage == "questions":
+        have = {t.task_id for t in load_tasks()} if repo_path(dataset_cfg()["paths"]["tasks"]).exists() else set()
+        new = [t for t in questions_to_tasks(gen.store, {c.chunk_id: c for c in load_chunks()}, dataset_cfg()["as_of_date"])
+               if t.task_id not in have]
+        out["new_tasks"] = append_tasks(dataset_cfg()["paths"]["tasks"], new)
+    out["exported_raw_rows"] = export_raw(gen.store, dataset_cfg()["paths"]["raw"])
+    con.print_json(json.dumps(out))
+
+
 @app.command()
 def validate(input: Optional[str] = typer.Option(None, help="raw teacher JSONL (default data/raw/teacher.jsonl)")):
     """Schema/evidence/citation/arithmetic checks, quality score, dedupe; writes accepted/rejected."""
@@ -197,7 +255,7 @@ def train(config: str = typer.Option("configs/student_qwen3_4b.yaml"),
 @app.command()
 def evaluate(model: str = typer.Option(..., help="base | artifacts/<adapter> | claude:<model>@<effort>"),
              split: str = typer.Option("test", help="test | gold | ood | validation"),
-             mode: str = typer.Option("no_think", help="local: no_think | think | rag_agent"),
+             mode: str = typer.Option("no_think", help="local: no_think | think | rag_agent | schema_prompt (JSON schema shown in prompt)"),
              max_items: Optional[int] = None, passk: bool = typer.Option(False, help="also sample n for pass@k/pass^k"),
              max_spend_usd_: Optional[float] = typer.Option(None, "--max-spend-usd")):
     """Run + score one model on an ES-ImmTax split."""

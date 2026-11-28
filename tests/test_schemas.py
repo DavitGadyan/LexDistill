@@ -36,3 +36,13 @@ def test_schema_has_no_discriminator_keyword():
     for t in TASK_TYPES:
         s = json.dumps(transform_schema(TypeAdapter(answer_model_for(t)).json_schema()))
         assert "discriminator" not in s
+
+
+def test_schema_hint_lists_enums_and_is_compact():
+    from legal_distill.data.schemas import TASK_TYPES
+    from legal_distill.training.format_dataset import schema_hint
+
+    for t in TASK_TYPES:
+        h = schema_hint(t)
+        assert "document_interpretation|general_information|jurisdiction_specific_issue_spotting" in h
+        assert f"kind: {t}" in h and len(h) < 2000

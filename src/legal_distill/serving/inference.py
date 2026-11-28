@@ -58,12 +58,14 @@ class HFBackend:
     """Local Qwen3 student. mode: no_think | think."""
 
     def __init__(self, model_id: str, adapter: str | None = None, load_in_4bit: bool = True,
-                 enable_thinking: bool = False, max_new_tokens: int = 1536, revision: str = "main"):
+                 enable_thinking: bool = False, max_new_tokens: int = 1536, revision: str = "main",
+                 schema_in_prompt: bool = False):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
         self.torch = torch
         self.enable_thinking = enable_thinking
+        self.schema_in_prompt = schema_in_prompt  # eval-only fairer baseline: show the JSON schema in the prompt
         self.max_new_tokens = max_new_tokens * (3 if enable_thinking else 1)
         src = adapter or model_id
         self.tok = AutoTokenizer.from_pretrained(src if adapter else model_id, revision=None if adapter else revision)
@@ -135,7 +137,16 @@ class HFBackend:
         )
 
     def generate(self, task: TaskRecord, temperature: float = 0.0, seed: int | None = None) -> Generation:
-        return self.generate_messages(build_messages(task), temperature, seed)
+        msgs = build_messages(task)
+        if self.schema_in_prompt:
+            import json
+
+            from ..data.schemas import answer_model_for
+
+            tt = task.task_type.value if hasattr(task.task_type, "value") else task.task_type
+            msgs[-1]["content"] += "\n\nJSON SCHEMA:\n" + json.dumps(answer_model_for(tt).model_json_schema(),
+                                                                        ensure_ascii=False)
+        return self.generate_messages(msgs, temperature, seed)
 
 
 class ClaudeBackend:

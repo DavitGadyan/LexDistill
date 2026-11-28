@@ -36,3 +36,9 @@ def test_safe_eval():
     assert T.safe_eval("1.234,56 + 0,44") == pytest.approx(1235.0)
     with pytest.raises(ValueError):
         T.safe_eval("__import__('os')")
+
+
+def test_invoice_total_uses_rounded_line_amounts():
+    from legal_distill.verify.tax_calc import retencion_factura
+    r = retencion_factura(4990.31, 0.21, True)
+    assert r["result_eur"] == round(4990.31 + r["iva"] - r["retencion"], 2) == 5688.96

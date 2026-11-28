@@ -54,9 +54,10 @@ def irpf_130(ingresos_acum: float, gastos_acum: float, pagos_previos_acum: float
 def retencion_factura(base: float, iva_rate: float, new_activity: bool) -> dict:
     p = params()["irpf"]["retencion_profesional"]
     ret_rate = p["inicio_actividad"] if new_activity else p["general"]
-    iva = base * iva_rate
-    ret = base * ret_rate
-    return {"iva": r2(iva), "retencion": r2(ret), "ret_rate": ret_rate,
+    # Invoice line amounts (cuota IVA, retención) are rounded to cents first; the total is built from them.
+    iva = r2(base * iva_rate)
+    ret = r2(base * ret_rate)
+    return {"iva": iva, "retencion": ret, "ret_rate": ret_rate,
             "result_eur": r2(base + iva - ret), "result_label": "total factura a cobrar"}
 
 

@@ -2,7 +2,7 @@
 student:
   model_id: "Qwen/Qwen3-4B"      # hybrid thinking checkpoint, Apache-2.0
   trust_remote_code: false
-  revision: "main"               # pinned to a commit hash at run time and recorded
+  revision: "1cfa9a7208912126459214e8b04321603b3df60c"  # HF commit, pinned 2026-11-28 (Apache-2.0)
   enable_thinking: false         # train on concise rationales, not hidden CoT
 
 quantization:
