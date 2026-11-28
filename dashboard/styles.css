@@ -158,7 +158,9 @@ svg .domain { stroke: var(--axis); }
 /* training toggles, scaling, heatmap */
 .legend.toggles .key { cursor: pointer; background: none; border: 0; font: inherit; color: inherit; }
 .legend.toggles .key.off { opacity: .35; text-decoration: line-through; }
-.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.grid3 > * { min-width: 0; }
+@media (max-width: 860px) { .grid3 { grid-template-columns: minmax(0, 1fr); } }
 tr.noncomp td { color: var(--text-muted); background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--text-muted) 14%, transparent) 6px 7px); }
 .badge { font-size: 11px; border: 1px solid var(--border); border-radius: 6px; padding: 0 5px; margin-left: 6px; color: var(--text-muted); }
 .heat td.cell { text-align: center; font-family: var(--mono); font-size: 12px; min-width: 64px; }

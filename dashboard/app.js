@@ -131,8 +131,9 @@ function renderHero() {
   const m = D.meta;
   $("#synthetic-banner").hidden = !m.synthetic;
   const rs = runsIn(S.split);
-  const base = rs.find((r) => r.family === "student" && r.exp === "E0" && r.mode === "no_think");
-  const dist = bestOf(rs.filter((r) => r.family === "student" && r.exp !== "E0"));
+  const cur = rs.filter((r) => r.family === "student" && r.comparable !== false);
+  const base = bestOf(cur.filter((r) => r.exp === "E0" && (r.base || "Qwen3-4B") === "Qwen3-4B"));
+  const dist = bestOf(cur.filter((r) => r.exp !== "E0"));
   const cl = bestOf(rs.filter((r) => r.family === "claude"));
   const gap = dist && cl ? dist.score / cl.score : null;
   const tiles = [
@@ -399,7 +400,7 @@ function renderTraining() {
   // generic multi-run line chart; get(p) returns y or null
   const multi = (id, get, { h = 240, ylabel = "", yfmt = (v) => v.toFixed(2), dashFn, zero = false, ref } = {}) => {
     const el = $("#" + id);
-    const series = vis.map(([t, i]) => ({ t, i, pts: t.curve.map((p) => [p.step, get(p, "a")]).filter((q) => q[1] != null && !isNaN(q[1])) }));
+    const series = vis.map(([t, i]) => ({ t, i, pts: t.curve.map((p) => [p.step, get(p, t)]).filter((q) => q[1] != null && !isNaN(q[1])) }));
     const dashed = dashFn ? vis.map(([t, i]) => ({ t, i, pts: t.curve.map((p) => [p.step, dashFn(p)]).filter((q) => q[1] != null && !isNaN(q[1])) })) : [];
     const all = [...series, ...dashed].flatMap((s) => s.pts.map((q) => q[1]));
     if (!all.length) return empty(el, "No data logged for the selected runs.");
@@ -410,7 +411,7 @@ function renderTraining() {
     for (const s of series) { const c = runColor(s.i); if (s.pts.length > 1) line(f.svg, s.pts.map((q) => [xs(q[0]), ys(q[1])]), c, { width: 1.8 }); for (const q of s.pts.length < 60 ? s.pts : []) { marker(f.svg, "circle", xs(q[0]), ys(q[1]), 2.5, c); hit(f.svg, xs(q[0]), ys(q[1]), 8, `${s.t.experiment} · step ${q[0]}`, [[ylabel || id, yfmt(q[1])]]); } }
     for (const s of dashed) { const c = runColor(s.i); line(f.svg, s.pts.map((q) => [xs(q[0]), ys(q[1])]), c, { dash: "6 4", width: 1.8 }); for (const q of s.pts) { marker(f.svg, "circle", xs(q[0]), ys(q[1]), 3.5, c); hit(f.svg, xs(q[0]), ys(q[1]), 9, `${s.t.experiment} · step ${q[0]}`, [["eval loss", q[1].toFixed(3)]]); } }
   };
-  multi("loss", (p) => (p.loss != null ? p.loss / GA : null), { h: 300, ylabel: "Loss per token", dashFn: (p) => p.eval_loss });
+  multi("loss", (p, t) => (p.loss != null ? p.loss / (t.loss_per_token ? 1 : GA) : null), { h: 300, ylabel: "Loss per token", dashFn: (p) => p.eval_loss });
   multi("gradn", (p) => p.grad_norm, { ylabel: "Grad norm" });
   multi("lr", (p) => p.learning_rate, { ylabel: "Learning rate", yfmt: (v) => v.toExponential(1) });
   multi("vram", (p) => p.max_reserved_gb, { ylabel: "GB", zero: true, yfmt: (v) => v.toFixed(0), ref: 16 });
@@ -443,7 +444,7 @@ function renderScale() {
     const xmax = Math.max(...xsAll, 100) * 1.08, f = frame(el, { h: 260, mb: 38 });
     const xs = linScale(0, xmax, f.x0, f.x1), ys = linScale(0, 1, f.y0, f.y1);
     axes(f, xs, ys, { xticks: niceTicks(0, xmax, 4), yticks: [0, .25, .5, .75, 1], yfmt: (v) => Math.round(v * 100) + "%", xlabel: "Training examples", ylabel: lab });
-    for (const [b, r] of Object.entries(refs)) { const c = css(BASE_COLORS[b] || COL.neutral); line(f.svg, [[f.x0, ys(r[key])], [f.x1, ys(r[key])]], c, { dash: "5 4", width: 1.4, opacity: .8 }); svgEl("text", { x: f.x1 - 3, y: ys(r[key]) - 4, "text-anchor": "end", fill: c }, f.svg).textContent = `${b} base`; }
+    Object.entries(refs).forEach(([b, r], bi) => { const c = css(BASE_COLORS[b] || COL.neutral); line(f.svg, [[f.x0, ys(r[key])], [f.x1, ys(r[key])]], c, { dash: "5 4", width: 1.4, opacity: .8 }); svgEl("text", { x: f.x1 - 3 - bi * 90, y: ys(r[key]) - 4, "text-anchor": "end", fill: c }, f.svg).textContent = `${b} base`; });
     for (const [b, o] of Object.entries(pts)) { const c = css(BASE_COLORS[b] || COL.student), rows = Object.values(o).sort((a, z) => a.n - z.n); if (rows.length > 1) line(f.svg, rows.map((w) => [xs(w.n), ys(w.r[key])]), c);
       for (const { r, n } of rows) { marker(f.svg, "circle", xs(n), ys(r[key]), 4.5, c); hit(f.svg, xs(n), ys(r[key]), 10, `${b} ${r.exp}`, [[lab, pct(r[key])], ["train examples", int(n)], ["n eval", r.n]]); } }
   }

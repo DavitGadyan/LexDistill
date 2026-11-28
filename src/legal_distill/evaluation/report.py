@@ -68,7 +68,9 @@ def load_training() -> list[dict]:
                     "base_revision": meta.get("base_revision"), "dataset_hash": meta.get("dataset_hash"),
                     "curve": [{k: c.get(k) for k in ("step", "epoch", "loss", "eval_loss", "learning_rate",
                                                      "max_reserved_gb", "max_allocated_gb", "grad_norm") if k in c} for c in curve],
-                    "base_name": _base_name(meta.get("base_model_id"))})
+                    "base_name": _base_name(meta.get("base_model_id")),
+                    # True once train_sft logs completion-only loss per token (older runs summed over grad-accum steps)
+                    "loss_per_token": bool(meta.get("loss_per_token"))})
     return out
 
 

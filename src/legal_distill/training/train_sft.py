@@ -168,7 +168,7 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
         "base_model_id": s["model_id"], "base_revision": revision, "train_examples": len(train_ex),
         "dropped_over_max_len": dropped_tr, "val_examples": len(val_ex), "trainable_params": trainable,
         "total_params": total, "train_runtime_s": round(train_s, 1), "train_metrics": result.metrics,
-        "eval_metrics": eval_metrics, "vram": vram_snapshot(), "power": power.summary(), "bf16": use_bf16,
+        "eval_metrics": eval_metrics, "loss_per_token": not kd.get("enabled"), "vram": vram_snapshot(), "power": power.summary(), "bf16": use_bf16,
         "kd": kd if kd.get("enabled") else None,
     }
 

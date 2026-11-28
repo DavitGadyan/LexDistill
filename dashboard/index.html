@@ -105,7 +105,7 @@
     <div class="legend toggles" id="loss-legend" aria-label="Toggle runs"></div>
     <div class="grid2">
       <div><h3>Train loss (solid, per token) and eval loss (dashed)</h3><div class="chart" id="loss"></div>
-        <p class="fine">Train loss is the logged value divided by 8 (transformers 5 sums over 8 gradient-accumulation steps), so it is comparable to eval loss.</p></div>
+        <p class="fine">Train loss is the logged value divided by 8 (transformers 5 sums over 8 gradient-accumulation steps), so it is comparable to eval loss. Runs trained with the completion-only loss (Qwen3-8B E3 onward) already log per-token loss and are not divided.</p></div>
       <div><h3>Gradient norm</h3><div class="chart" id="gradn"></div></div>
     </div>
     <div class="grid2">
