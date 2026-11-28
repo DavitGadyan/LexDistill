@@ -213,6 +213,9 @@ def check_answer(task: TaskRecord, answer: dict | None, allowed_urls: set[str] |
                 rep.warnings.append("calc_formula_unparseable")
         if res["steps"] and abs(res["steps"][-1]["value"] - res["result_eur"]) > 0.02:
             rep.warnings.append("result_not_final_step")
+        exp_ct = (task.expected or {}).get("computation_type")
+        if exp_ct and exp_ct != "other" and res["computation_type"] != exp_ct:
+            rep.warnings.append("computation_type_mismatch")
         if task.expected and "result_eur" in task.expected:
             rep.numeric_correct = abs(res["result_eur"] - task.expected["result_eur"]) <= 0.01
             if not rep.numeric_correct:

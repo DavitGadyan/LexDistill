@@ -106,13 +106,51 @@ def estimate(examples: int = typer.Option(1000, help="number of answered example
 
 @app.command("build-tasks")
 def build_tasks(deterministic: int = typer.Option(200, help="numeric/date tasks with code-computed gold"),
-                seed: int = 42):
-    """Create deterministic tax/deadline tasks (no API) and append to the task file."""
+                seed: int = 42,
+                mix: str = typer.Option("legacy", help="legacy (4 original templates) | new (weighted to RETA/Beckham/tarifa plana)"),
+                start_idx: Optional[int] = typer.Option(None, help="id index offset for --mix new (default: number of existing deterministic tasks, so repeated runs append new ids)")):
+    """Create deterministic tax/deadline tasks (no API) and append to the task file (only new ids are added)."""
     from .data.builder import append_tasks, deterministic_tasks
+    from .telemetry import read_jsonl
 
-    tasks = deterministic_tasks(deterministic, seed)
-    n = append_tasks(dataset_cfg()["paths"]["tasks"], tasks)
-    con.print(f"appended {n} deterministic tasks")
+    path = dataset_cfg()["paths"]["tasks"]
+    if mix == "new" and start_idx is None:
+        start_idx = sum(1 for r in read_jsonl(repo_path(path)) if r.get("origin") == "deterministic") if repo_path(path).exists() else 0
+    tasks = deterministic_tasks(deterministic, seed, mix=mix, start_idx=start_idx or 0)
+    n = append_tasks(path, tasks)
+    con.print(f"appended {n} deterministic tasks (mix={mix}, start_idx={start_idx or 0})")
+
+
+@app.command("oracle-answers")
+def oracle_answers(limit: Optional[int] = typer.Option(None, help="max answers to write"),
+                   regenerate: bool = typer.Option(False, help="overwrite existing oracle answers")):
+    """Write code-computed (no LLM) answers for deterministic tasks that have no answer yet, into the teacher store.
+
+    Rows get model=oracle-code and teacher_channel=deterministic_oracle, then data/raw/teacher.jsonl is re-exported,
+    so `validate` and `prepare-data --freeze-eval` treat them like any teacher row."""
+    from .teacher.anthropic_client import CallResult
+    from .teacher.generator import Generator, export_raw, load_tasks
+    from .teacher.oracle import CHANNEL, MODEL, SUPPORTED, oracle_answer
+
+    gen = Generator(0, dry_run=True)
+    n_ok = n_skip = 0
+    for t in load_tasks():
+        if limit is not None and n_ok >= limit:
+            break
+        if t.origin != "deterministic" or t.template_family not in SUPPORTED:
+            continue
+        job_id = f"a:{gen.pv}:{t.task_id}"
+        if gen.store.done(job_id) and not regenerate:
+            n_skip += 1
+            continue
+        ans = oracle_answer(t)
+        raw = json.dumps(ans, ensure_ascii=False)
+        res = CallResult(model=MODEL, parsed=ans, raw_text=raw, stop_reason="oracle", usage={"input_tokens": 0, "output_tokens": 0},
+                         cost_usd=0.0, latency_s=0.0)
+        gen.store.save(job_id, "answers", t.task_id, gen.pv, {"model": MODEL, "channel": CHANNEL, "effort": "none"}, res)
+        n_ok += 1
+    rows = export_raw(gen.store, dataset_cfg()["paths"]["raw"])
+    con.print_json(json.dumps({"oracle_written": n_ok, "skipped_existing": n_skip, "exported_raw_rows": rows}))
 
 
 @app.command()
@@ -166,20 +204,57 @@ def generate(stage: str = typer.Option("all", help="questions | answers | critiq
     con.print_json(json.dumps(out, default=str))
 
 
-def _session_jobs(gen, stage: str, examples: int, per_chunk: int, det_fraction: float = 0.27):
-    """Same task selection as `generate`, for the session-teacher channel."""
+def _frozen_ids() -> tuple[set[str], set[str]]:
+    """(chunk_ids, task_ids) of the frozen eval files; rows built from them are dropped by `prepare-data --freeze-eval`."""
+    from .telemetry import read_jsonl
+
+    ds = dataset_cfg()["paths"]
+    chunks, tasks = set(), set()
+    for k in ("validation", "test", "ood", "gold"):
+        p = repo_path(ds[k])
+        if p.exists():
+            for r in read_jsonl(p):
+                chunks.add(r["task"]["source"]["chunk_id"])
+                tasks.add(r["task"]["task_id"])
+    return chunks, tasks
+
+
+def _session_jobs(gen, stage: str, examples: int, per_chunk: int, det_fraction: float = 0.27,
+                  laws: Optional[str] = None, all_pending: bool = False):
+    """Same task selection as `generate`, for the session-teacher channel.
+
+    questions: chunks of `laws` (comma list of law_ids; default all), minus chunks used by the frozen eval files and
+      chunks that already have >= per_chunk questions in the task file.
+    answers: `examples` NEW tasks (no ok answer in the store yet); deterministic share = det_fraction; tasks built from
+      frozen eval chunks are skipped. `all_pending=True` returns every task (used by teacher-import to resolve job ids)."""
     from .data.builder import load_chunks, sample_chunks_for_questions
     from .teacher.generator import load_tasks
 
+    tasks_exist = repo_path(dataset_cfg()["paths"]["tasks"]).exists()
+    frozen_chunks, frozen_tasks = _frozen_ids()
     if stage == "questions":
-        det = [t for t in load_tasks() if t.origin == "deterministic"] if repo_path(dataset_cfg()["paths"]["tasks"]).exists() else []
+        all_tasks = load_tasks() if tasks_exist else []
+        det = [t for t in all_tasks if t.origin == "deterministic"]
         n_llm = max(0, examples - min(len(det), int(examples * det_fraction)))
-        chunks = [c for c in load_chunks() if not c.law_id.startswith("CURATED")]
+        have: dict[str, int] = {}
+        for t in all_tasks:
+            if t.origin != "deterministic":
+                have[t.source.chunk_id] = have.get(t.source.chunk_id, 0) + 1
+        wanted = {x.strip() for x in laws.split(",")} if laws else None
+        chunks = [c for c in load_chunks() if not c.law_id.startswith("CURATED")
+                  and (wanted is None or c.law_id in wanted)
+                  and c.chunk_id not in frozen_chunks and have.get(c.chunk_id, 0) < per_chunk]
+        if not chunks:
+            return []
         return list(gen.question_jobs(sample_chunks_for_questions(chunks, max(1, -(-n_llm // per_chunk))), per_chunk))
     tasks = load_tasks()
     if stage == "answers":
-        det = [t for t in tasks if t.origin == "deterministic"][: int(examples * det_fraction)]
-        llm = [t for t in tasks if t.origin != "deterministic"][: examples - len(det)]
+        if all_pending:
+            return list(gen.answer_jobs(tasks))
+        pending = [t for t in tasks if not gen.store.done(f"a:{gen.pv}:{t.task_id}") and t.task_id not in frozen_tasks
+                   and not (t.origin != "deterministic" and t.source.chunk_id in frozen_chunks)]
+        det = [t for t in pending if t.origin == "deterministic"][: int(examples * det_fraction)]
+        llm = [t for t in pending if t.origin != "deterministic"][: examples - len(det)]
         return list(gen.answer_jobs(det + llm))
     return list(gen.critique_jobs({t.task_id: t for t in tasks}))
 
@@ -188,13 +263,14 @@ def _session_jobs(gen, stage: str, examples: int, per_chunk: int, det_fraction: 
 def teacher_export(stage: str = typer.Option(..., help="questions | answers | critique"),
                    examples: int = typer.Option(100), per_chunk: int = 6, batch_size: int = 40,
                    det_fraction: float = typer.Option(0.27, help="share of code-verified deterministic tasks"),
-                   question_model: Optional[str] = typer.Option(None, help="override model for the questions stage")):
+                   question_model: Optional[str] = typer.Option(None, help="override model for the questions stage"),
+                   laws: Optional[str] = typer.Option(None, help="questions stage: comma list of law_ids to sample chunks from")):
     """Export pending teacher jobs to data/session_teacher/inbox for a Claude Code session (no API key)."""
     from .teacher.generator import Generator
     from .teacher.session_teacher import export_jobs
 
     gen = Generator(0, dry_run=True)
-    jobs = _session_jobs(gen, stage, examples, per_chunk, det_fraction)
+    jobs = _session_jobs(gen, stage, examples, per_chunk, det_fraction, laws)
     if question_model and stage == "questions":
         jobs = [j[:3] + (question_model,) + j[4:] for j in jobs]
     paths = export_jobs(gen.store, jobs, gen.system, batch_size)
@@ -211,7 +287,8 @@ def teacher_import(stage: str = typer.Option(..., help="questions | answers | cr
     from .teacher.session_teacher import import_outputs
 
     gen = Generator(0, dry_run=True)
-    jobs = _session_jobs(gen, stage, examples, per_chunk, det_fraction)
+    jobs = _session_jobs(gen, stage, examples, per_chunk, det_fraction, all_pending=True) if stage == "answers" \
+        else _session_jobs(gen, stage, examples, per_chunk, det_fraction)
     index = {j[0]: j for j in jobs}
     if stage == "questions":  # accept any chunk's question job, not only the current sample
         from .data.builder import load_chunks as lc

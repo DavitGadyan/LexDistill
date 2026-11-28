@@ -25,10 +25,19 @@ def test_calculators():
     assert T.beckham_tax(700_000)["result_eur"] == pytest.approx(600_000 * 0.24 + 100_000 * 0.47)
 
 
-def test_reta_requires_verified_params():
-    with pytest.raises(ValueError):
-        T.reta_cuota(1500)
-    assert T.reta_cuota(1500, allow_unverified=True)["base_min"] == 960.78
+def test_reta_cuota():
+    r = T.reta_cuota(1500, year=2025)
+    assert (r["table"], r["tramo"], r["base_min"]) == ("general", 2, 960.78)
+    assert T.reta_cuota(1166.70, year=2025)["table"] == "general"  # reducida tramo 3 is exclusive
+    assert T.reta_cuota(1166.69, year=2025)["table"] == "reducida"
+    assert T.reta_cuota(700, year=2023)["base_min"] == 849.67
+    assert T.reta_cuota(7000, year=2024)["base_min"] == 1732.03
+    assert T.reta_cuota(1500, 1200, year=2025, rate=0.314)["result_eur"] == pytest.approx(376.8)
+
+
+def test_tarifa_plana():
+    assert T.tarifa_plana(12)["result_eur"] == 960.0
+    assert T.tarifa_plana(5, 300)["result_eur"] == 1100.0
 
 
 def test_safe_eval():

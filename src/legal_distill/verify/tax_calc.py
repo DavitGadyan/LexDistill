@@ -63,23 +63,52 @@ def retencion_factura(base: float, iva_rate: float, new_activity: bool) -> dict:
 
 # ---------------------------------------------------------------- Beckham
 def beckham_tax(base_liquidable: float) -> dict:
+    """Art. 93.2.e).1.º Ley 35/2006: 24 % up to 600.000 EUR, 47 % on the excess."""
     p = params()["irpf"]["beckham"]
     low = min(base_liquidable, 600_000) * p["flat_rate_upto_600k"]
     high = max(0.0, base_liquidable - 600_000) * p["rate_above_600k"]
-    return {"result_eur": r2(low + high), "result_label": "cuota íntegra régimen especial art. 93"}
+    return {"result_eur": r2(r2(low) + r2(high)), "result_label": "cuota íntegra régimen especial art. 93"}
 
 
 # ------------------------------------------------------------------- RETA
-def reta_cuota(monthly_net_income: float, chosen_base: float | None = None, allow_unverified: bool = False) -> dict:
+def reta_tramo(monthly_net_income: float, year: int) -> tuple[str, int, float, float]:
+    """(table, tramo, base_min, base_max) for the year's RDL 13/2022 DT 1ª table.
+
+    Tabla reducida tramo 3 is `> 900 and < 1.166,70`; every other upper bound is inclusive."""
+    rows = params()["reta"]["years"][year]["tramos"]
+    for table, tramo, upper, bmin, bmax in rows:
+        upper = float(upper)
+        inside = monthly_net_income < upper if (table == "reducida" and tramo == 3) else monthly_net_income <= upper
+        if inside:
+            return table, int(tramo), float(bmin), float(bmax)
+    raise AssertionError("unreachable")
+
+
+def reta_cuota(monthly_net_income: float, chosen_base: float | None = None, year: int = 2025,
+               rate: float | None = None, allow_unverified: bool = False) -> dict:
     p = params()["reta"]
     if not p.get("verified") and not allow_unverified:
         raise ValueError("RETA table in es_tax_params.yaml is unverified; verify against BOE before grading.")
-    for upper, bmin, bmax in p["tramos"]:
-        if monthly_net_income <= float(upper):
-            base = bmin if chosen_base is None else min(max(chosen_base, bmin), bmax)
-            return {"base_min": bmin, "base_max": bmax, "base": base,
-                    "result_eur": r2(base * p["contribution_rate"]), "result_label": f"cuota mensual {p['year']}"}
-    raise AssertionError("unreachable")
+    table, tramo, bmin, bmax = reta_tramo(monthly_net_income, year)
+    rate = p["years"][year]["contribution_rate"] if rate is None else rate
+    base = bmin if chosen_base is None else min(max(chosen_base, bmin), bmax)
+    return {"year": year, "table": table, "tramo": tramo, "base_min": bmin, "base_max": bmax, "base": r2(base),
+            "contribution_rate": rate, "result_eur": r2(base * rate), "result_label": f"cuota mensual {year}"}
+
+
+# ------------------------------------------------------------ tarifa plana
+def tarifa_plana(n_months: int, ordinary_monthly: float | None = None) -> dict:
+    """Cuota reducida (art. 38 ter Ley 20/2007; 80 EUR/month 2023-2025, RDL 13/2022 DT 5ª)."""
+    p = params()["tarifa_plana"]
+    if not 1 <= n_months <= p["months"]:
+        raise ValueError("cuota reducida applies to the first 12 natural months")
+    total = r2(p["monthly_eur"] * n_months)
+    out = {"monthly_eur": p["monthly_eur"], "n_months": n_months, "total_reduced": total}
+    if ordinary_monthly is None:
+        return {**out, "result_eur": total, "result_label": f"total cuota reducida {n_months} meses"}
+    ordinary_total = r2(ordinary_monthly * n_months)
+    return {**out, "ordinary_monthly": ordinary_monthly, "ordinary_total": ordinary_total,
+            "result_eur": r2(ordinary_total - total), "result_label": f"ahorro frente a la cuota ordinaria en {n_months} meses"}
 
 
 # --------------------------------------------- safe arithmetic for CalcStep
@@ -117,4 +146,5 @@ COMPUTERS = {
     "retencion_factura": retencion_factura,
     "beckham_tax": beckham_tax,
     "reta_cuota": reta_cuota,
+    "tarifa_plana": tarifa_plana,
 }
