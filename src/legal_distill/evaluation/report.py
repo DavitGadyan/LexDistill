@@ -113,12 +113,23 @@ def pick_examples(runs: list[dict], k: int = 6) -> list[dict]:
     students = [r for r in runs if r["family"] == "student" and r["exp"] != "E0" and r["split"] == "test"]
     if not students:
         return []
-    best = max(students, key=lambda r: r["score"])
-    preds = read_jsonl(repo_path("reports/predictions") / f"{best['label']}__test.jsonl")
+    # best distilled run of EACH base model (4B, 8B, ...), so every student size has examples
+    bests: dict = {}
+    for r in students:
+        if r.get("comparable") is not False and (r.get("base") not in bests or r["score"] > bests[r.get("base")]["score"]):
+            bests[r.get("base")] = r
     items = {it["task"]["task_id"]: it for it in read_jsonl(repo_path(dataset_cfg()["paths"]["test"]))}
+    out = []
+    for best in sorted(bests.values(), key=lambda r: -r["score"]):
+        out += _examples_for(best, items, k)
+    return out
+
+
+def _examples_for(best: dict, items: dict, k: int) -> list[dict]:
     from ..data.schemas import TaskRecord
     from .scoring import score_item
 
+    preds = read_jsonl(repo_path("reports/predictions") / f"{best['label']}__test.jsonl")
     good, bad = [], []
     for p in preds:
         it = items.get(p["task_id"])

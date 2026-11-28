@@ -132,16 +132,14 @@ function renderHero() {
   $("#synthetic-banner").hidden = !m.synthetic;
   const rs = runsIn(S.split);
   const cur = rs.filter((r) => r.family === "student" && r.comparable !== false);
-  const base = bestOf(cur.filter((r) => r.exp === "E0" && (r.base || "Qwen3-4B") === "Qwen3-4B"));
-  const dist = bestOf(cur.filter((r) => r.exp !== "E0"));
+  const bn = (r) => r.base || "Qwen3-4B", bases = [...new Set(cur.map(bn))].sort();
   const cl = bestOf(rs.filter((r) => r.family === "claude"));
-  const gap = dist && cl ? dist.score / cl.score : null;
-  const tiles = [
-    [pct(base?.score), "Base Qwen3-4B", base ? `n=${base.n} · ${S.split}` : "not run"],
-    [pct(dist?.score), "Best distilled", dist ? dist.display : "not run"],
-    [pct(cl?.score), "Best Claude", cl ? cl.display : "not run"],
-    [gap == null ? "—" : pct(gap, 0), "Student / teacher quality", "ratio of scores"],
-  ];
+  const tiles = bases.flatMap((b) => {
+    const e0 = bestOf(cur.filter((r) => r.exp === "E0" && bn(r) === b)), d = bestOf(cur.filter((r) => r.exp !== "E0" && bn(r) === b));
+    return [[pct(e0?.score), `${b} base`, e0 ? `n=${e0.n} · ${S.split}` : "not run"],
+      [pct(d?.score), `${b} distilled`, d ? `${d.exp} · ${d.n} items` + (e0 ? ` · ${d.score >= e0.score ? "+" : ""}${Math.round((d.score - e0.score) * 100)} pp` : "") : "not run"]];
+  });
+  if (cl) tiles.push([pct(cl.score), "Best Claude", cl.display]);
   $("#hero-stats").innerHTML = tiles.map(([v, l, s]) => `<div class="stat"><div class="v">${v}</div><div class="l">${esc(l)}</div><div class="s">${esc(s)}</div></div>`).join("");
   const c = m.dataset_counts || {};
   $("#hero-meta").textContent = `${m.benchmark} · as of ${m.as_of_date} · dataset ${m.dataset_hash ?? "—"} · splits ${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(", ") || "—"} · generated ${m.generated_at}${m.git_commit ? " · " + m.git_commit.slice(0, 7) : ""}`;
@@ -264,11 +262,12 @@ function renderDelta() {
   const el = $("#delta");
   const rs = runsIn(S.split);
   // best distilled adapter vs the untuned checkpoint of the SAME base model
-  const st = rs.filter((r) => r.family === "student" && r.comparable !== false);
-  const dist = bestOf(st.filter((r) => r.exp !== "E0"));
-  const base = st.find((r) => r.exp === "E0" && (r.base || "Qwen3-4B") === (dist?.base || "Qwen3-4B"));
+  // every student size: its untuned checkpoint and its best distilled adapter
+  const st = rs.filter((r) => r.family === "student" && r.comparable !== false), bn = (r) => r.base || "Qwen3-4B";
   const cl = bestOf(rs.filter((r) => r.family === "claude"));
-  const groups = [base && [`${base.series} base`, base, COL.neutral], dist && [`${dist.series} distilled (${dist.exp})`, dist, COL.student], cl && [cl.display, cl, COL.claude]].filter(Boolean);
+  const pairs = [...new Set(st.map(bn))].sort().map((b) => [st.find((r) => r.exp === "E0" && bn(r) === b), bestOf(st.filter((r) => r.exp !== "E0" && bn(r) === b))]);
+  const [base, dist] = pairs.find(([a, z]) => a && z) || [];
+  const groups = pairs.flatMap(([a, z]) => [a && [`${a.series} base`, a, "--neutral-mark"], z && [`${z.series} distilled (${z.exp})`, z, BASE_COLORS[bn(z)] || COL.student]]).concat(cl ? [[cl.display, cl, COL.claude]] : []).filter(Boolean);
   if (!groups.length) return empty(el, "No student/Claude runs for this split.");
   const tasks = Object.keys(TASK_NAMES).filter((t) => groups.some(([, r]) => r.per_task?.[t]));
   const rowH = 14 * groups.length + 16, f = frame(el, { h: 30 + rowH * tasks.length + 30, ml: 150, mr: 56, mb: 28, mt: 10 });
@@ -285,10 +284,11 @@ function renderDelta() {
       svgEl("rect", { x: f.x0, y, width: Math.max(2, xs(v) - f.x0), height: 11, rx: 3, fill: css(col) }, g);
       hit(g, xs(v), y + 5, 9, `${TASK_NAMES[t]} · ${lab}`, [["Primary", pct(v)], ["Success", pct(r.per_task[t].success_rate)], ["n", r.per_task[t].n]]);
     });
-    if (base && dist && base.per_task?.[t] && dist.per_task?.[t]) {
-      const d = dist.per_task[t].primary - base.per_task[t].primary;
-      svgEl("text", { x: f.x1 + 6, y: y0 + 14 + 4, class: "direct" }, f.svg).textContent = (d >= 0 ? "+" : "") + Math.round(d * 100) + "pp";
-    }
+    pairs.forEach(([a, z], pi) => {
+      if (!a || !z || !a.per_task?.[t] || !z.per_task?.[t]) return;
+      const d = z.per_task[t].primary - a.per_task[t].primary;
+      svgEl("text", { x: f.x1 + 6, y: y0 + 14 * (2 * pi + 1) + 4, class: "direct", fill: css(BASE_COLORS[bn(z)] || COL.student) }, f.svg).textContent = (d >= 0 ? "+" : "") + Math.round(d * 100) + "pp";
+    });
   });
   legendKey($("#delta-legend"), groups.map(([lab, , col]) => ({ label: lab, color: col, shape: "square" })).concat([{ label: "Δ = distilled − base", color: "--text-muted", kind: "line" }]));
 }
