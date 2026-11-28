@@ -34,7 +34,7 @@ def describe(label: str, run: dict) -> dict:
         return {"family": "claude", "series": CLAUDE_NAMES.get(model, model), "variant": effort,
                 "display": f"{CLAUDE_NAMES.get(model, model)} ({effort})", "exp": None}
     name, mode = label.split("@")
-    m = re.search(r"(E\d+)", name)
+    m = re.search(r"(E\d+[a-z]?)", name)
     exp = "E0" if name.startswith("base") else (m.group(1) if m else name)
     size = re.search(r"qwen3-(\d+(?:\.\d+)?b)", name.lower())
     base = f"Qwen3-{size.group(1).upper()}" if size else "Qwen3-4B"
