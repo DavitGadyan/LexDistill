@@ -18,7 +18,7 @@ const TASK_NAMES = {
 };
 
 let D = null;
-const S = { split: "test", y: "score", x: "cost", scale: "log", rows: "best", sort: { key: "score", asc: false },
+const S = { split: "test", y: "score", x: "latency_p50_s", scale: "linear", rows: "best", sort: { key: "score", asc: false },
   hidden: new Set(), mode: "no_think", cmp: [], train: 0 };
 
 /* ------------------------------------------------------------ formatting */
@@ -121,8 +121,8 @@ function costPer1k(r) {
   if (p == null || w == null || r.latency_p50_s == null) return null;
   return (w / 1000) * (r.latency_p50_s / 3600) * p * 1000;
 }
-function xVal(r) { return S.x === "cost" ? costPer1k(r) : r[S.x]; }
-const X_LABEL = { cost: "Cost per 1k requests (USD)", latency_p50_s: "Latency p50 (s)", output_tokens_mean: "Output tokens per request", peak_vram_gb: "Peak VRAM (GB)" };
+function xVal(r) { return S.x === "cost" ? costPer1k(r) : S.x === "train_examples" ? (r.family !== "student" ? null : r.exp === "E0" ? 0 : trainRows(r)) : r[S.x]; }
+const X_LABEL = { train_examples: "Training examples (0 = base model)", cost: "Cost per 1k requests (USD)", latency_p50_s: "Latency p50 (s)", output_tokens_mean: "Output tokens per request", peak_vram_gb: "Peak VRAM (GB)" };
 const Y_LABEL = { score: "ES-ImmTax score", success_rate: "Success rate", schema_validity: "Schema validity", evidence_validity: "Evidence validity", "pass@4": "pass@4", "pass^4": "pass^4" };
 function bestOf(rows, key = "score") { return rows.reduce((b, r) => (b == null || (r[key] ?? -1) > (b[key] ?? -1) ? r : b), null); }
 
@@ -148,18 +148,23 @@ function renderHero() {
 }
 
 /* ------------------------------------------------------------ 01 scatter */
+// students coloured by base checkpoint (same colours as 09 Scaling); Claude keeps its family colour
+function seriesColor(r, token = false) { const v = r.family === "student" && BASE_COLORS[r.base || "Qwen3-4B"] || (r.family === "claude" ? COL.claude : COL.student); return token ? v : (v.startsWith("--") ? css(v) : famColor(r.family)); }
 function renderScatter() {
   const el = $("#scatter");
-  const rs = runsIn(S.split).filter((r) => !S.hidden.has(r.series) && r[S.y] != null);
+  const TX = S.x === "train_examples";
+  // old-split runs (different n) are not comparable on a performance curve; they stay hatched in the table
+  const rs = runsIn(S.split).filter((r) => !S.hidden.has(r.series) && r[S.y] != null && r.comparable !== false);
   if (!rs.length) return empty(el, "No runs for this split yet. Run `lexdistill evaluate …` then `lexdistill report`.");
   const pts = rs.map((r) => ({ r, x: xVal(r), y: r[S.y] }));
   const known = pts.filter((p) => p.x != null && p.x > 0);
-  const useLog = S.scale === "log";
+  const useLog = S.scale === "log" && S.x !== "train_examples"; // 0 rows (base) cannot sit on a log axis
   let lo = known.length ? Math.min(...known.map((p) => p.x)) : 0.01, hi = known.length ? Math.max(...known.map((p) => p.x)) : 1;
   let floorX = null;
   const unknown = pts.filter((p) => p.x == null || p.x <= 0);
   if (useLog) { lo = 10 ** Math.floor(Math.log10(lo)); hi = 10 ** Math.ceil(Math.log10(hi * 1.01)); if (lo === hi) hi = lo * 10; }
   else { lo = 0; hi = hi * 1.08 || 1; }
+  if (TX) floorX = 0;
   if (unknown.length && S.x === "cost") { floorX = useLog ? lo / 10 : 0; if (useLog) lo = floorX; }
   const f = frame(el, { h: 420 });
   const xs = useLog ? logScale(lo, hi, f.x0 + 10, f.x1 - 90) : linScale(lo, hi, f.x0 + 10, f.x1 - 90);
@@ -167,17 +172,17 @@ function renderScatter() {
   const ys = linScale(ymin, ymax, f.y0, f.y1);
   const xfmt = S.x === "cost" ? (v) => (floorX != null && Math.abs(v - floorX) < 1e-12 ? "local" : usd(v)) : (v) => (v >= 1000 ? (v / 1000) + "k" : String(+v.toFixed(2)));
   axes(f, xs, ys, { xticks: useLog ? logTicks(lo, hi) : niceTicks(lo, hi), yticks: niceTicks(ymin, ymax), xfmt, yfmt: (v) => Math.round(v * 100) + "%", xlabel: X_LABEL[S.x] + (useLog ? " · log" : ""), ylabel: Y_LABEL[S.y] });
-  if (floorX != null) {
+  if (floorX != null && !TX) {
     const x = xs(floorX);
     svgEl("line", { x1: x + 14, x2: x + 14, y1: f.y1, y2: f.y0, stroke: css("--grid"), "stroke-dasharray": "3 4" }, f.svg);
   }
   const place = (p) => [xs(p.x == null || p.x <= 0 ? floorX ?? lo : p.x), ys(p.y)];
-  const plotted = pts.filter((p) => (p.x != null && p.x > 0) || floorX != null);
+  const plotted = pts.filter((p) => (p.x != null && p.x > 0) || (floorX != null && !(TX && p.x == null)));
   // Pareto frontier: best y for any x <= current
   const sorted = plotted.slice().sort((a, b) => place(a)[0] - place(b)[0]);
   const front = []; let best = -1;
   for (const p of sorted) if (p.y > best) { front.push(p); best = p.y; }
-  if (front.length > 1) {
+  if (front.length > 1 && !TX) {
     const fp = []; front.forEach((p, i) => { const [x, y] = place(p); if (i) fp.push([x, fp[fp.length - 1][1]]); fp.push([x, y]); });
     line(f.svg, fp, css("--text-muted"), { dash: "2 5", width: 1.5, opacity: 0.8 });
   }
@@ -186,14 +191,14 @@ function renderScatter() {
   for (const p of plotted) (bySeries[p.r.series] ??= []).push(p);
   const labels = [];
   for (const [series, ps] of Object.entries(bySeries)) {
-    ps.sort((a, b) => EXP_ORDER(a.r.variant) - EXP_ORDER(b.r.variant));
-    const color = famColor(ps[0].r.family), shape = seriesShape(series);
+    ps.sort((a, b) => (TX ? a.x - b.x : 0) || EXP_ORDER(a.r.variant) - EXP_ORDER(b.r.variant));
+    const color = seriesColor(ps[0].r), shape = seriesShape(series);
     if (ps.length > 1) line(gLines, ps.map(place), color, { opacity: 0.55 });
     ps.forEach((p, i) => {
       const [x, y] = place(p);
-      const unknownX = p.x == null || p.x <= 0;
+      const unknownX = TX ? p.x == null : p.x == null || p.x <= 0;
       marker(gPts, shape, x, y, i === ps.length - 1 ? 6 : 4.5, color, color, unknownX);
-      const xs_ = S.x === "cost" ? (unknownX ? "API $0 · electricity not set" : usd(p.x)) : num(p.x, 2);
+      const xs_ = TX ? int(p.x) : S.x === "cost" ? (unknownX ? "API $0 · electricity not set" : usd(p.x)) : num(p.x, 2);
       hit(gHit, x, y, 12, p.r.display, [[Y_LABEL[S.y], pct(p.y)], [X_LABEL[S.x], xs_], ["Success", pct(p.r.success_rate)], ["Critical errors", pct(p.r.critical_error_rate)], ["n", p.r.n]]);
     });
     const [lx, ly] = place(ps[ps.length - 1]);
@@ -209,14 +214,16 @@ function renderScatter() {
     }
     placed.push(l);
   }
-  for (const l of labels) { const t = svgEl("text", { x: Math.min(l.x, f.x1 - 4), y: l.y, class: "direct", "text-anchor": l.x > f.x1 - 90 ? "end" : "start" }, gLab); t.textContent = l.text; }
-  const items = Object.keys(bySeries).map((s) => ({ label: s, color: D.runs.find((r) => r.series === s).family === "claude" ? COL.claude : COL.student, shape: seriesShape(s) }));
-  items.push({ label: "Pareto frontier", color: "--text-muted", kind: "line", dash: "2 5" });
+  for (const l of labels) { const t = svgEl("text", { x: Math.min(l.x, f.x1 - 4), y: l.y, class: "direct", "text-anchor": l.x > f.x1 - 200 ? "end" : "start" }, gLab); t.textContent = l.text; }
+  const items = Object.keys(bySeries).map((s) => ({ label: s, color: seriesColor(D.runs.find((r) => r.series === s), true), shape: seriesShape(s) }));
+  if (!TX) items.push({ label: "Pareto frontier", color: "--text-muted", kind: "line", dash: "2 5" });
   legendKey($("#scatter-legend"), items);
   const nUnknown = unknown.length;
   $("#scatter-note").textContent = S.x === "cost" && nUnknown
     ? `Local student runs have no API charge; their electricity cost is shown only when you enter $/kWh in 06 Economics (hollow markers sit on the "local" line until then).`
-    : S.x === "peak_vram_gb" ? "Peak VRAM applies to local runs only." : "";
+    : S.x === "peak_vram_gb" ? "Peak VRAM applies to local runs only."
+    : TX ? "Each line is one base model and prompt: its untuned checkpoint at 0, then each distillation run (E1c → E2 → E3) at its training-set size."
+    : S.x === "latency_p50_s" ? "Median wall-clock seconds per request on the RTX 4090 (4-bit NF4), same items for every run." : "";
 }
 
 /* ------------------------------------------------------------ 01 table */
@@ -606,6 +613,14 @@ function bind() {
   S.cmp = defaultCmp();
   $("#c-split").addEventListener("change", (e) => { S.split = e.target.value; S.cmp = defaultCmp(); renderCmpControls(); renderAll(); });
   $("#c-y").addEventListener("change", (e) => { S.y = e.target.value; renderScatter(); });
+  // shareable view: ?x=train_examples&y=success_rate&split=ood&scale=log
+  const q = new URLSearchParams(location.search);
+  if (q.get("x") && X_LABEL[q.get("x")]) S.x = q.get("x");
+  if (q.get("y") && Y_LABEL[q.get("y")]) S.y = q.get("y");
+  if (q.get("split") && splits.includes(q.get("split"))) { S.split = q.get("split"); S.cmp = defaultCmp(); }
+  if (q.get("scale") === "log" || q.get("scale") === "linear") S.scale = q.get("scale");
+  $("#c-x").value = S.x; $("#c-y").value = S.y; $("#c-split").value = S.split;
+  document.querySelectorAll("[data-scale]").forEach((x) => { x.classList.toggle("on", x.dataset.scale === S.scale); x.setAttribute("aria-checked", String(x.dataset.scale === S.scale)); });
   $("#c-x").addEventListener("change", (e) => { S.x = e.target.value; renderScatter(); });
   $("#c-mode").addEventListener("change", (e) => { S.mode = e.target.value; renderDelta(); });
   $("#c-train").addEventListener("change", (e) => { S.train = +e.target.value; renderTraining(); });
