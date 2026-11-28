@@ -1,0 +1,56 @@
+# Mistral-Nemo 12B (multilingual, 128k ctx), Apache-2.0. Same recipe as student_qwen3_8b.yaml (model sweep, E3 data).
+student:
+  model_id: "mistralai/Mistral-Nemo-Instruct-2407"
+  trust_remote_code: false
+  revision: "04d8a90549d23fc6bd7f642064003592df51e9b3"  # HF commit, pinned 2026-11-29
+  enable_thinking: false         # ignored by non-Qwen3 chat templates
+
+quantization:
+  load_in_4bit: true
+  quant_type: "nf4"
+  double_quant: true
+  compute_dtype: "bfloat16"
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]  # E2: + MLP
+
+training:
+  max_seq_length: 3072           # run_gpu_sweep.sh retries shorter lengths in a fresh process on OOM
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  num_train_epochs: 2
+  warmup_ratio: 0.03
+  weight_decay: 0.01
+  lr_scheduler_type: "cosine"
+  gradient_checkpointing: true
+  logging_steps: 5
+  eval_strategy: "steps"
+  eval_steps: 25                 # dense eval_loss curve for the dashboard
+  save_steps: 50
+  save_total_limit: 3
+  bf16: true
+  fp16: false
+  optim: "paged_adamw_8bit"
+  seed: 42
+
+# OOM fallback ladder (build.md §4), tried in order.
+oom_ladder:
+  []  # in-process fallback leaks the failed model's memory; the script retries in a new process instead
+
+# Optional logit distillation from a larger same-tokenizer Qwen teacher
+# (README "hybrid multi-teacher"). Claude logits are NOT available, so KL is
+# only against the Qwen teacher; the Claude signal comes through SFT targets.
+kd:
+  enabled: false
+  teacher_model_id: "Qwen/Qwen3-8B"
+  top_k: 20                      # store top-k teacher logprobs per position
+  temperature: 2.0
+  alpha: 0.5                     # loss = (1-alpha)*CE + alpha*T^2*KL
+  cache_dir: artifacts/kd_cache
+
+output:
+  dir: "artifacts/mistral-nemo-es-immtax-sft"

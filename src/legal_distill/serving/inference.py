@@ -68,7 +68,8 @@ class HFBackend:
         self.schema_in_prompt = schema_in_prompt  # eval-only fairer baseline: show the JSON schema in the prompt
         self.max_new_tokens = max_new_tokens * (3 if enable_thinking else 1)
         src = adapter or model_id
-        self.tok = AutoTokenizer.from_pretrained(src if adapter else model_id, revision=None if adapter else revision)
+        self.tok = AutoTokenizer.from_pretrained(src if adapter else model_id, revision=None if adapter else revision,
+                                                 **({"fix_mistral_regex": True} if "mistral" in model_id.lower() else {}))
         q = None
         if load_in_4bit and torch.cuda.is_available():
             q = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,

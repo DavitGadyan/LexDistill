@@ -88,7 +88,8 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
 
     s, q, l, t, kd = cfg["student"], cfg["quantization"], cfg["lora"], cfg["training"], cfg.get("kd", {})
     revision = resolve_revision(s["model_id"], s.get("revision", "main"))
-    tok = AutoTokenizer.from_pretrained(s["model_id"], revision=revision, trust_remote_code=s["trust_remote_code"])
+    tok = AutoTokenizer.from_pretrained(s["model_id"], revision=revision, trust_remote_code=s["trust_remote_code"],
+                                        **({"fix_mistral_regex": True} if "mistral" in s["model_id"].lower() else {}))  # known upstream regex bug
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     if max_examples:
@@ -100,9 +101,17 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
     if kd.get("enabled"):
         from .kd import attach_cache, precompute_teacher_topk
 
-        cache = repo_path(kd["cache_dir"]) / f"{kd['teacher_model_id'].replace('/', '_')}_top{kd['top_k']}.pt"
+        import hashlib
+
+        tag = kd["teacher_model_id"].replace("/", "_") + ("+" + Path(kd["teacher_adapter"]).name if kd.get("teacher_adapter") else "")
+        h = hashlib.sha1("|".join(sorted(e["task_id"] for e in train_ex)).encode()).hexdigest()[:8]
+        cache = repo_path(kd["cache_dir"]) / f"{tag}_top{kd['top_k']}_{h}.pt"
         if not cache.exists():
-            precompute_teacher_topk(kd["teacher_model_id"], train_ex, kd["top_k"], cache)
+            t_rev = resolve_revision(kd["teacher_model_id"], kd.get("teacher_revision", "main"))
+            log.info("KD: precomputing teacher top-%d for %d examples -> %s", kd["top_k"], len(train_ex), cache)
+            precompute_teacher_topk(kd["teacher_model_id"], train_ex, kd["top_k"], cache,
+                                    adapter=str(repo_path(kd["teacher_adapter"])) if kd.get("teacher_adapter") else None,
+                                    revision=t_rev)
         attach_cache(train_ex, cache)
 
     use_bf16 = t["bf16"] and bf16_supported()
@@ -131,16 +140,12 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
         def compute_loss(self, model, inputs, return_outputs=False, **kwargs):
             t_ids = inputs.pop("teacher_topk_ids", None)
             t_lp = inputs.pop("teacher_topk_logprobs", None)
-            if t_ids is None and not kd.get("enabled"):
+            if t_ids is None:  # plain SFT, and KD runs' eval batches (no teacher cache for validation rows)
                 return completion_only_loss(model, inputs, kwargs.get("num_items_in_batch"), return_outputs)
-            outputs = model(**inputs)
-            loss = outputs.loss
-            if t_ids is not None and kd.get("enabled"):
-                from .kd import sparse_kd_loss
+            from .kd import kd_completion_loss
 
-                kl = sparse_kd_loss(outputs.logits, inputs["labels"], t_ids, t_lp, kd["temperature"])
-                loss = (1 - kd["alpha"]) * loss + kd["alpha"] * kd["temperature"] ** 2 * kl
-            return (loss, outputs) if return_outputs else loss
+            return kd_completion_loss(model, inputs, t_ids, t_lp, kd["temperature"], kd["alpha"],
+                                      kwargs.get("num_items_in_batch"), return_outputs)
 
     args = TrainingArguments(
         output_dir=str(out_dir), per_device_train_batch_size=t["per_device_train_batch_size"],
@@ -154,7 +159,7 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
         prediction_loss_only=True, load_best_model_at_end=bool(val_ex), metric_for_best_model="eval_loss" if val_ex else None,
         max_steps=int(os.getenv("LEXDISTILL_MAX_STEPS", "-1")),  # smoke runs only; -1 = full epochs
     )
-    strip = lambda exs: [{k: v for k, v in e.items() if k not in ("task_id", "n_prompt")} for e in exs]
+    strip = lambda exs: [{k: v for k, v in e.items() if k not in ("task_id", "n_prompt")} for e in exs]  # kd_* kept for the collator
     trainer = KDTrainer(model=model, args=args, train_dataset=strip(train_ex), eval_dataset=strip(val_ex) or None,
                         data_collator=PadCollator(tok.pad_token_id), callbacks=[VramLog()])
     t0 = time.time()
@@ -168,7 +173,7 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
         "base_model_id": s["model_id"], "base_revision": revision, "train_examples": len(train_ex),
         "dropped_over_max_len": dropped_tr, "val_examples": len(val_ex), "trainable_params": trainable,
         "total_params": total, "train_runtime_s": round(train_s, 1), "train_metrics": result.metrics,
-        "eval_metrics": eval_metrics, "loss_per_token": not kd.get("enabled"), "vram": vram_snapshot(), "power": power.summary(), "bf16": use_bf16,
+        "eval_metrics": eval_metrics, "loss_per_token": True, "vram": vram_snapshot(), "power": power.summary(), "bf16": use_bf16,
         "kd": kd if kd.get("enabled") else None,
     }
 
@@ -178,7 +183,8 @@ def train(config_path: str, experiment: str, max_examples: int | None = None, ou
 
     cfg = load_cfg(config_path)
     ds = dataset_cfg()
-    train_rows = read_jsonl(repo_path(ds["paths"]["train"]))
+    # LEXDISTILL_TRAIN_FILE pins a snapshot (e.g. the E3 rows for the model sweep) while new data is prepared
+    train_rows = read_jsonl(repo_path(os.getenv("LEXDISTILL_TRAIN_FILE") or ds["paths"]["train"]))
     val_rows = read_jsonl(repo_path(ds["paths"]["validation"]))
     if not train_rows:
         raise RuntimeError("no training rows; run `lexdistill prepare-data` first")

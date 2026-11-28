@@ -7,7 +7,7 @@
 
 const $ = (s, r = document) => r.querySelector(s);
 const NS = "http://www.w3.org/2000/svg";
-const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const css = (v) => (v && !v.startsWith("--") ? v : getComputedStyle(document.documentElement).getPropertyValue(v).trim());  // tokens or literal colours
 const COL = { student: "--series-1", claude: "--series-2", third: "--series-3", neutral: "--neutral-mark" };
 const SHAPES = ["circle", "square", "diamond", "triangle"];
 const EXP_ORDER = (v) => ({ E0: 0, E1: 1, E2: 2, E3: 3, E4: 4, low: 0, medium: 1, high: 2, xhigh: 3, max: 4 }[v] ?? 9);
@@ -147,7 +147,7 @@ function renderHero() {
 
 /* ------------------------------------------------------------ 01 scatter */
 // students coloured by base checkpoint (same colours as 09 Scaling); Claude keeps its family colour
-function seriesColor(r, token = false) { const v = r.family === "student" && BASE_COLORS[r.base || "Qwen3-4B"] || (r.family === "claude" ? COL.claude : COL.student); return token ? v : (v.startsWith("--") ? css(v) : famColor(r.family)); }
+function seriesColor(r, token = false) { const v = r.family === "student" && BASE_COLORS[r.base || "Qwen3-4B"] || (r.family === "claude" ? COL.claude : COL.student); return token ? v : css(v); }
 function renderScatter() {
   const el = $("#scatter");
   const TX = S.x === "train_examples";
@@ -433,7 +433,7 @@ function renderTraining() {
 
 /* ------------------------------------------------------------ 09 scaling */
 const SPLITS3 = ["test", "gold", "ood"];
-const BASE_COLORS = { "Qwen3-4B": "--series-1", "Qwen3-8B": "--series-3" };
+const BASE_COLORS = { "Qwen3-4B": "--series-1", "Qwen3-8B": "--series-3", "Qwen3-1.7B": "#7fa7e8", "Qwen3-14B": "#0f6b4f", "Qwen3-4B KD": "#8e6bd1", "Phi-4 14B": "#d6477f", "Mistral-Nemo 12B": "#e07b39", "Granite-3.3 8B": "#2aa5b8" };
 function trainRows(r) { const t = D.training.find((t) => t.experiment === r.exp && (t.base_name || "Qwen3-4B") === (r.base || "Qwen3-4B") && t.train_examples != null); return t?.train_examples ?? null; }
 function renderScale() {
   const key = ($("#c-sm") || {}).value || "score", lab = { score: "Score", success_rate: "Success rate", critical_error_rate: "Critical-error rate" }[key];

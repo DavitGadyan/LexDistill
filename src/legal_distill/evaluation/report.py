@@ -36,8 +36,7 @@ def describe(label: str, run: dict) -> dict:
     name, mode = label.split("@")
     m = re.search(r"(E\d+[a-z]?)", name)
     exp = "E0" if name.startswith("base") else (m.group(1) if m else name)
-    size = re.search(r"qwen3-(\d+(?:\.\d+)?b)", name.lower())
-    base = f"Qwen3-{size.group(1).upper()}" if size else "Qwen3-4B"
+    base = base_display(name) or "Qwen3-4B"  # bare "base" label = the default Qwen3-4B student
     return {"family": "student", "series": f"{base} · {MODE_NAMES.get(mode, mode)}", "variant": exp,
             "display": f"{base} {exp} ({MODE_NAMES.get(mode, mode)})", "exp": exp, "mode": mode, "base": base}
 
@@ -52,9 +51,20 @@ def load_runs() -> list[dict]:
     return runs
 
 
-def _base_name(model_id: str | None) -> str | None:
-    m = re.search(r"qwen3-(\d+(?:\.\d+)?b)", (model_id or "").lower())
-    return f"Qwen3-{m.group(1).upper()}" if m else None
+# student base checkpoints, matched against run labels / adapter dirs / HF model ids (first match wins)
+BASE_NAMES = [(r"qwen3-4b-kd", "Qwen3-4B KD"), (r"qwen3-1[.-]7b", "Qwen3-1.7B"), (r"qwen3-14b", "Qwen3-14B"),
+              (r"qwen3-8b", "Qwen3-8B"), (r"qwen3-4b", "Qwen3-4B"), (r"phi-4", "Phi-4 14B"),
+              (r"mistral-nemo", "Mistral-Nemo 12B"), (r"granite-3[.-]3-8b", "Granite-3.3 8B")]
+
+
+def base_display(name: str | None) -> str | None:
+    low = (name or "").lower()
+    return next((d for pat, d in BASE_NAMES if re.search(pat, low)), None)
+
+
+def _base_name(model_id: str | None, kd: bool = False) -> str | None:
+    b = base_display(model_id)
+    return f"{b} KD" if b and kd else b
 
 
 def load_training() -> list[dict]:
@@ -68,7 +78,7 @@ def load_training() -> list[dict]:
                     "base_revision": meta.get("base_revision"), "dataset_hash": meta.get("dataset_hash"),
                     "curve": [{k: c.get(k) for k in ("step", "epoch", "loss", "eval_loss", "learning_rate",
                                                      "max_reserved_gb", "max_allocated_gb", "grad_norm") if k in c} for c in curve],
-                    "base_name": _base_name(meta.get("base_model_id")),
+                    "base_name": _base_name(meta.get("base_model_id"), kd=bool(((meta.get("config") or {}).get("kd") or {}).get("enabled"))),
                     # True once train_sft logs completion-only loss per token (older runs summed over grad-accum steps)
                     "loss_per_token": bool(meta.get("loss_per_token"))})
     return out

@@ -136,11 +136,14 @@ class PadCollator:
             "attention_mask": torch.tensor([pad(b["attention_mask"], 0) for b in batch]),
             "labels": torch.tensor([pad(b["labels"], IGNORE_INDEX) for b in batch]),
         }
-        if "teacher_topk_ids" in batch[0]:  # optional KD cache, aligned to labels
-            k = len(batch[0]["teacher_topk_ids"][0])
-            out["teacher_topk_ids"] = torch.tensor([b["teacher_topk_ids"] + [[0] * k] * (n - len(b["teacher_topk_ids"])) for b in batch])
-            out["teacher_topk_logprobs"] = torch.tensor(
-                [b["teacher_topk_logprobs"] + [[-1e4] * k] * (n - len(b["teacher_topk_logprobs"])) for b in batch])
+        if "kd_ids" in batch[0]:  # optional sparse KD cache (answer positions only) -> dense [B, n, K]
+            k = batch[0]["kd_ids"].shape[-1]
+            ids = torch.zeros((len(batch), n, k), dtype=torch.int32)
+            lp = torch.full((len(batch), n, k), -1e4, dtype=torch.float16)
+            for i, b in enumerate(batch):
+                s, m = b["kd_start"], b["kd_ids"].shape[0]
+                ids[i, s:s + m], lp[i, s:s + m] = b["kd_ids"], b["kd_lp"]
+            out["teacher_topk_ids"], out["teacher_topk_logprobs"] = ids, lp
         return out
 
 
