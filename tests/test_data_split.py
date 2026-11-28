@@ -15,7 +15,7 @@ def test_no_chunk_crosses_splits_and_ood_held_out():
     assert rep["train_test_overlap"] == 0 and rep["train_val_overlap"] == 0 and rep["val_test_overlap"] == 0
     assert len(s["ood"]) == 20 and rep["ood_in_train"] == 0
     assert all(r["task"]["source"]["law_id"] != "BOE-A-2007-4184" for r in s["train"])
-    assert all(r in s["test"] for r in s["gold"]) and all(r["model"] == "claude-opus-5-5" for r in s["gold"])
+    assert all(r in s["test"] for r in s["gold"]) and all(r["model"] == "claude-opus-5-5" or r["task"].get("origin") == "deterministic" for r in s["gold"])
     assert sum(len(s[k]) for k in ("train", "validation", "test", "ood")) == len(rows)
     # deterministic instances are grouped individually
     assert group_key(rows[-1]).startswith("det:")

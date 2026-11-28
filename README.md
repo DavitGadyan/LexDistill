@@ -12,25 +12,24 @@ Specification: [`build.md`](build.md). This repository implements it. Deviations
 |---|---|
 | Code, configs, prompts, tests | ✅ 44 unit tests pass on Ubuntu 24.04 + RTX 4090 Laptop (`requirements-lock-gpu.txt`) |
 | BOE corpus | ✅ 593 chunks from 10 laws |
-| Teacher data (pilot, 2026-11-28) | ✅ 375 answers through the **session teacher** (Claude Code subagents, no API key); 374 accepted (99.7%); 272/37/39/26 train/val/test/OOD, leakage 0; dataset hash `4944968d53baf7f8` |
-| QLoRA on 16 GB | ✅ no OOM: peak 8.3 GB allocated / 13.5 GB reserved at seq 2048 |
-| Results | ⚠️ pilot only (see below). The distilled student does **not yet** beat a well-prompted base model |
+| Teacher data (2026-11-28) | ✅ 550 answers through the **session teacher** (Claude Code subagents, no API key); 548 accepted (99.6%); 404/51/51/42 train/val/test/OOD + 23 gold, leakage 0. Snapshots: `scripts/archive_data.sh` → `~/LexDistill-data-archive/` |
+| QLoRA on 16 GB | ✅ no OOM at seq 4096 with LoRA on attention+MLP: 13.25 GB reserved, 0 rows dropped, 34 min for 2 epochs |
+| Results | ✅ E2 beats the base model on test (+15 pp) and OOD (+9 pp); ties it on gold |
 
-### Pilot results (2026-11-28, same 39 test / 26 OOD items, greedy decoding)
+### E2 results (2026-11-28, re-split on 548 rows, greedy decoding)
 
-| Run | Prompt | Train rows | Test score | OOD score | Schema-valid (test) | Critical-error rate (test) |
-|---|---|---|---|---|---|---|
-| E0 base | v1 (no schema shown) | – | 0.000 | 0.000 | 0% | 100% |
-| E0 base | full JSON schema in prompt | – | **0.510** | 0.420 | 97% | 26% |
-| E0 base | v2 (compact key/enum hint) | – | 0.463 | **0.469** | 97% | 33% |
-| E1 QLoRA | v1 | 220 | 0.039 | 0.078 | 15% | 85% |
-| E1b QLoRA | v2 | 160 | 0.388 | 0.210 | 74% | 51% |
+Gold = test rows with an independent reference (code-computed tax/deadline numbers). Opus routing is off (`gold_fraction: 0`) because an Opus batch was blocked by safeguards.
 
-What this shows, honestly:
-- The v1 student prompt asked for "the indicated schema" but never showed it, so the v1 baselines measure formatting rather than legal ability. Prompt v2 fixes that.
-- At this data size (160–220 rows, 2 epochs, about 40–56 optimizer steps), SFT teaches the JSON shape, but the students still invent enum values and score below the same base model with a good prompt. E1b also hurt OOD generalisation.
-- The next lever is more data, not more prompt work: E2 at 1k–5k rows. Rows over 2048 tokens are dropped (52 for E1, 112 for E1b), so either raise `max_seq_length` (13.5 GB reserved leaves little headroom) or shorten the source chunks.
-- There is no gold split. Safeguards blocked the Opus gold batch, and none of the 13 Opus smoke answers landed in test.
+| Run | Prompt | Train rows | Test (n=51) | Gold (n=23) | OOD (n=42) | Success (test) | Critical err (test) | Unsupp. citations (test) |
+|---|---|---|---|---|---|---|---|---|
+| E0 base | full JSON schema | – | 0.455 | **0.405** | 0.477 | 27.5% | 49.0% | 9.1% |
+| E0 base | v2 (key/enum hint) | – | 0.475 | 0.324 | 0.549 | 43.1% | 39.2% | 22.0% |
+| **E2 QLoRA** | v2 | 404 | **0.622** | 0.393 | **0.638** | **66.7%** | **25.5%** | **0.0%** |
+
+E2 vs E1b: 2.5× the rows, `max_seq_length` 2048 → 4096 (no long rows dropped), LoRA r16 on q/k/v/o + gate/up/down.
+- Distillation now helps: higher success, fewer critical errors, no unsupported citations, and the gain holds on the held-out law.
+- Gold (code-verified numbers) is flat vs the schema-prompted base, so arithmetic/date tasks are the weak spot. Cheap next lever: more deterministic tax/deadline tasks (`build-tasks`), whose references cost no teacher quota to verify.
+- E0/E1/E1b pilot rows (39 test / 26 OOD, old split) are kept in `reports/baseline_vs_distilled.md` for history but are not comparable with this split.
 - `train_loss` as logged by transformers 5 is about 8× the eval loss (summed over gradient accumulation). Use `eval_loss`.
 
 ## Pipeline

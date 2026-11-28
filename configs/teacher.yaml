@@ -21,6 +21,6 @@ teacher:
   prompt_version: v1
   system_prompt: prompts/system_legal_teacher.txt
   # Fraction of generated examples routed to the gold (Opus) teacher.
-  gold_fraction: 0.10
+  gold_fraction: 0.0            # E2: no Opus routing (an Opus batch was safeguard-blocked); gold = code-verified deterministic test rows
   # false = gold only by random gold_fraction (session-teacher quota budget); true = every "hard" task too
   hard_always_gold: false
