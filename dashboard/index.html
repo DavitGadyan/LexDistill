@@ -34,7 +34,7 @@
   <!-- 01 -->
   <section id="s1" class="sec">
     <div class="sec-head"><span class="num">01</span><h2>Leaderboard</h2>
-      <p class="sec-note">Better models sit higher; faster ones sit further left. Switch X to <em>Training examples</em> for the performance-vs-data curve. Lines join variants of one model: thinking modes and effort levels, or the student's distillation lineage E0 → E1 → E2 → E3.</p></div>
+      <p class="sec-note">Better models sit higher; faster ones sit further left. Switch X to <em>Training examples</em> for the performance-vs-data curve. Lines join each student's distillation lineage: base (E0) → E1c → E2 → E3. All student runs use the same prompt (thinking off, compact JSON-key hint).</p></div>
     <div class="controls" role="group" aria-label="Leaderboard controls">
       <label>Split <select id="c-split"></select></label>
       <label>Y <select id="c-y">
@@ -57,8 +57,8 @@
 
     <div class="table-head">
       <div class="seg" role="radiogroup" aria-label="Rows">
-        <button type="button" data-rows="best" class="on" role="radio" aria-checked="true">Best mode per model</button>
-        <button type="button" data-rows="all" role="radio" aria-checked="false">All modes</button>
+        <button type="button" data-rows="best" class="on" role="radio" aria-checked="true">Best run per model</button>
+        <button type="button" data-rows="all" role="radio" aria-checked="false">All runs</button>
       </div>
       <p class="fine">Click a column header to sort.</p>
     </div>
@@ -69,7 +69,7 @@
   <section id="s2" class="sec">
     <div class="sec-head"><span class="num">02</span><h2>What distillation changed</h2>
       <p class="sec-note">Per-task primary score: base checkpoint vs the best distilled adapter vs the best Claude run, on the same items.</p></div>
-    <div class="controls"><label>Student mode <select id="c-mode"></select></label></div>
+    <div class="controls" style="display:none"><label>Student mode <select id="c-mode"></select></label></div>
     <div class="grid2">
       <div><h3>Per task</h3><div class="chart" id="delta"></div><div class="legend" id="delta-legend"></div></div>
       <div><h3>Data scaling</h3><div class="chart" id="scaling"></div><div class="legend" id="scaling-legend"></div></div>

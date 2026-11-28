@@ -263,10 +263,12 @@ function renderPicker() {
 function renderDelta() {
   const el = $("#delta");
   const rs = runsIn(S.split);
-  const base = rs.find((r) => r.family === "student" && r.exp === "E0" && r.mode === S.mode);
-  const dist = bestOf(rs.filter((r) => r.family === "student" && r.exp !== "E0" && r.mode === S.mode));
+  // best distilled adapter vs the untuned checkpoint of the SAME base model
+  const st = rs.filter((r) => r.family === "student" && r.comparable !== false);
+  const dist = bestOf(st.filter((r) => r.exp !== "E0"));
+  const base = st.find((r) => r.exp === "E0" && (r.base || "Qwen3-4B") === (dist?.base || "Qwen3-4B"));
   const cl = bestOf(rs.filter((r) => r.family === "claude"));
-  const groups = [base && ["Base (E0)", base, COL.neutral], dist && [`Distilled (${dist.exp})`, dist, COL.student], cl && [cl.display, cl, COL.claude]].filter(Boolean);
+  const groups = [base && [`${base.series} base`, base, COL.neutral], dist && [`${dist.series} distilled (${dist.exp})`, dist, COL.student], cl && [cl.display, cl, COL.claude]].filter(Boolean);
   if (!groups.length) return empty(el, "No student/Claude runs for this split.");
   const tasks = Object.keys(TASK_NAMES).filter((t) => groups.some(([, r]) => r.per_task?.[t]));
   const rowH = 14 * groups.length + 16, f = frame(el, { h: 30 + rowH * tasks.length + 30, ml: 150, mr: 56, mb: 28, mt: 10 });
@@ -292,12 +294,11 @@ function renderDelta() {
 }
 function renderScaling() {
   const el = $("#scaling");
-  const nByExp = { E0: 0 }; for (const t of D.training) nByExp[t.experiment] = t.train_examples;
-  const rs = runsIn(S.split).filter((r) => r.family === "student" && nByExp[r.exp] != null);
+  const nOf = (r) => (r.exp === "E0" ? 0 : trainRows(r));
+  const rs = runsIn(S.split).filter((r) => r.family === "student" && r.comparable !== false && nOf(r) != null);
   if (rs.length < 2) return empty(el, "Needs E0 plus at least one trained adapter with training metadata.");
-  const modes = [...new Set(rs.map((r) => r.mode))];
-  const DASH = { no_think: null, think: "6 4", rag_agent: "2 4" };
-  const xmax = Math.max(...Object.values(nByExp)) * 1.05;
+  const sers = [...new Set(rs.map((r) => r.series))].sort();
+  const xmax = Math.max(...rs.map(nOf)) * 1.08;
   const claudes = runsIn(S.split).filter((r) => r.family === "claude");
   const allY = rs.map((r) => r.score).concat(claudes.map((r) => r.score));
   const f = frame(el, { h: 340, mr: 92 });
@@ -309,19 +310,20 @@ function renderScaling() {
     svgEl("text", { x: f.x1 + 4, y: y + 4, class: "direct" }, f.svg).textContent = c.series;
   }
   const g = svgEl("g", {}, f.svg);
-  for (const m of modes) {
-    const ps = rs.filter((r) => r.mode === m).sort((a, b) => nByExp[a.exp] - nByExp[b.exp]);
-    line(g, ps.map((r) => [xs(nByExp[r.exp]), ys(r.score)]), css(COL.student), { dash: DASH[m] });
-    for (const r of ps) { marker(g, seriesShape(r.series), xs(nByExp[r.exp]), ys(r.score), 4.5, css(COL.student)); hit(g, xs(nByExp[r.exp]), ys(r.score), 10, r.display, [["Score", pct(r.score)], ["Train examples", int(nByExp[r.exp])]]); }
+  for (const sr of sers) {
+    const ps = rs.filter((r) => r.series === sr).sort((a, b) => nOf(a) - nOf(b)), c = seriesColor(ps[0]);
+    line(g, ps.map((r) => [xs(nOf(r)), ys(r.score)]), c);
+    for (const r of ps) { marker(g, seriesShape(r.series), xs(nOf(r)), ys(r.score), 4.5, c); hit(g, xs(nOf(r)), ys(r.score), 10, r.display, [["Score", pct(r.score)], ["Train examples", int(nOf(r))]]); }
   }
-  legendKey($("#scaling-legend"), modes.map((m) => ({ label: rs.find((r) => r.mode === m).series, color: COL.student, kind: "line", dash: DASH[m] })).concat([{ label: "Claude best (reference)", color: COL.claude, kind: "line", dash: "3 5" }]));
+  legendKey($("#scaling-legend"), sers.map((sr) => ({ label: sr, color: seriesColor(rs.find((r) => r.series === sr), true), kind: "line" })).concat(claudes.length ? [{ label: "Claude best (reference)", color: COL.claude, kind: "line", dash: "3 5" }] : []));
 }
 
 /* ------------------------------------------------------------ 03 reliability */
 function defaultCmp() {
   const rs = runsIn(S.split);
-  return [rs.find((r) => r.family === "student" && r.exp === "E0" && r.mode === "no_think"),
-    bestOf(rs.filter((r) => r.family === "student" && r.exp !== "E0")), bestOf(rs.filter((r) => r.family === "claude"))].filter(Boolean).map((r) => r.label);
+  const st = rs.filter((r) => r.family === "student" && r.comparable !== false), b4 = (r) => (r.base || "Qwen3-4B") === "Qwen3-4B";
+  return [st.find((r) => r.exp === "E0" && b4(r)), bestOf(st.filter((r) => r.exp !== "E0" && b4(r))),
+    bestOf(st.filter((r) => r.exp !== "E0" && !b4(r))) || bestOf(rs.filter((r) => r.family === "claude"))].filter(Boolean).map((r) => r.label);
 }
 function cmpRuns() { const rs = runsIn(S.split); return S.cmp.map((l) => rs.find((r) => r.label === l)).filter(Boolean); }
 function cmpColor(r, i) { return r.family === "claude" ? COL.claude : r.exp === "E0" ? COL.neutral : i === 2 ? COL.third : COL.student; }
@@ -499,7 +501,7 @@ function initCalc() {
   const prices = D.meta.pricing_snapshot?.usd_per_million_tokens || {};
   $("#k-model").innerHTML = Object.keys(prices).map((m) => `<option>${m}</option>`).join("");
   if (prices["claude-opus-5-5"]) $("#k-model").value = "claude-opus-5-5";
-  const dist = bestOf(runsIn("test").filter((r) => r.family === "student" && r.exp !== "E0" && r.mode === "no_think"));
+  const dist = bestOf(runsIn("test").filter((r) => r.family === "student" && r.exp !== "E0" && r.comparable !== false));
   if (D.economics?.student_power_w != null) $("#k-w").value = Math.round(D.economics.student_power_w);
   if (dist?.latency_p50_s) $("#k-s").value = dist.latency_p50_s.toFixed(1);
   if (D.economics?.electricity_usd_per_kwh != null) $("#k-kwh").value = D.economics.electricity_usd_per_kwh;
@@ -648,5 +650,12 @@ function bind() {
     return;
   }
   D.runs ||= []; D.training ||= []; D.general ||= []; D.reference ||= []; D.examples ||= [];
+  // Show only the production prompt (v2 key hint, thinking off). The v1 pilot prompt and the full-schema
+  // baseline stay in reports/ but are hidden here; the mode suffix is dropped since every student run shares it.
+  const MODE = "no_think_promptv2", strip = (v) => (typeof v === "string" ? v.replace(/ · no_think_promptv2| \(no_think_promptv2\)|@no_think_promptv2/g, "") : v);
+  D.runs = D.runs.filter((r) => r.family !== "student" || r.mode === MODE);
+  for (const r of D.runs) for (const k of ["series", "display", "label"]) r[k] = strip(r[k]);
+  for (const x of D.examples) x.model = strip(x.model);
+  D.training = D.training.filter((t) => t.experiment !== "SMOKE");
   bind(); initCalc(); renderCmpControls(); renderAll();
 })();
