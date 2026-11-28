@@ -54,6 +54,31 @@ def apply_ladder_step(cfg: dict, step: dict) -> dict:
     return cfg
 
 
+def completion_only_loss(model, inputs, num_items_in_batch=None, return_outputs=False):
+    """Causal-LM loss that projects only the answer positions through lm_head.
+
+    Prompts are ~1-3k tokens and answers ~0.5k, and labels are -100 on every prompt token, so the full
+    [seq x 152k-vocab] logits tensor is mostly wasted memory (~2 GB in fp32 at 3k tokens). We keep only the
+    last K positions (K covers the earliest label in the batch) via `logits_to_keep`. Same value as the
+    built-in loss: summed token CE / num_items_in_batch when the Trainer passes it, else the mean.
+    """
+    import torch
+    import torch.nn.functional as F
+
+    labels = inputs["labels"]
+    L = labels.shape[1]
+    has = (labels != -100).any(dim=0).nonzero()
+    first = int(has[0]) if len(has) else L - 1
+    k = L - first + 1  # logits at positions first-1 .. L-1 predict tokens first .. L
+    out = model(input_ids=inputs["input_ids"], attention_mask=inputs["attention_mask"], logits_to_keep=k)
+    logits = out.logits[:, :-1, :].float()          # positions L-k .. L-2
+    target = labels[:, L - k + 1:]                    # tokens   L-k+1 .. L-1
+    ce = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), target.reshape(-1), ignore_index=-100, reduction="sum")
+    denom = num_items_in_batch if num_items_in_batch is not None else (target != -100).sum()
+    loss = ce / torch.as_tensor(denom, device=ce.device).clamp(min=1)
+    return (loss, out) if return_outputs else loss
+
+
 def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir: Path, run_dir: Path,
                 max_examples: int | None) -> dict:
     import torch
@@ -106,6 +131,8 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
         def compute_loss(self, model, inputs, return_outputs=False, **kwargs):
             t_ids = inputs.pop("teacher_topk_ids", None)
             t_lp = inputs.pop("teacher_topk_logprobs", None)
+            if t_ids is None and not kd.get("enabled"):
+                return completion_only_loss(model, inputs, kwargs.get("num_items_in_batch"), return_outputs)
             outputs = model(**inputs)
             loss = outputs.loss
             if t_ids is not None and kd.get("enabled"):
@@ -124,7 +151,7 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
         eval_strategy=t["eval_strategy"] if val_ex else "no", eval_steps=t["eval_steps"],
         save_steps=t["save_steps"], save_total_limit=t["save_total_limit"], bf16=use_bf16, fp16=not use_bf16,
         optim=t["optim"], seed=t["seed"], report_to=[], remove_unused_columns=False,
-        load_best_model_at_end=bool(val_ex), metric_for_best_model="eval_loss" if val_ex else None,
+        prediction_loss_only=True, load_best_model_at_end=bool(val_ex), metric_for_best_model="eval_loss" if val_ex else None,
         max_steps=int(os.getenv("LEXDISTILL_MAX_STEPS", "-1")),  # smoke runs only; -1 = full epochs
     )
     strip = lambda exs: [{k: v for k, v in e.items() if k not in ("task_id", "n_prompt")} for e in exs]
@@ -172,11 +199,13 @@ def train(config_path: str, experiment: str, max_examples: int | None = None, ou
             break
         except torch.cuda.OutOfMemoryError as e:
             history.append({"overrides": step, "error": "CUDA OOM", "detail": str(e)[:300]})
-            log.warning("CUDA OOM — trying next fallback step")
-            import gc
+            log.warning("CUDA OOM — trying next fallback step: %s", str(e)[:300])
+        # Free the failed attempt only after the except block: the live exception's traceback still
+        # references the model/optimizer frames, so collecting inside `except` frees nothing.
+        import gc
 
-            gc.collect()
-            torch.cuda.empty_cache()
+        gc.collect()
+        torch.cuda.empty_cache()
     else:
         raise RuntimeError(f"all OOM fallback steps failed: {history}")
 
