@@ -72,8 +72,9 @@ function legendKey(el, items) {
     const c = css(it.color);
     const sw = it.kind === "line" ? `<svg viewBox="0 0 22 12"><line x1="1" y1="6" x2="21" y2="6" stroke="${c}" stroke-width="2" ${it.dash ? `stroke-dasharray="${it.dash}"` : ""}/></svg>`
       : `<svg viewBox="0 0 22 12">${shapeSvg(it.shape || "circle", 11, 6, 4.5, c, it.hollow)}</svg>`;
-    return `<span class="key">${sw}${esc(it.label)}</span>`;
+    return `<span class="key"${it.series ? ` data-s="${esc(it.series)}"` : ""}>${sw}${esc(it.label)}</span>`;
   }).join("");
+  el.querySelectorAll("[data-s]").forEach((k) => focusOn(k, k.dataset.s));
 }
 function shapeSvg(shape, x, y, r, c, hollow) {
   const a = hollow ? `fill="none" stroke="${c}" stroke-width="1.6"` : `fill="${c}"`;
@@ -102,6 +103,34 @@ function hit(g, x, y, r, title, rows) {
   c.addEventListener("pointermove", (e) => showTip(e, title, rows));
   c.addEventListener("pointerleave", hideTip);
   return c;
+}
+
+/* hover focus: everything tagged data-s="<series>" (lines, markers, labels, legend keys, table rows) lights up
+   together and every other series fades into the background */
+function setFocus(s) {
+  document.body.classList.toggle("has-focus", s != null);
+  document.querySelectorAll("[data-s]").forEach((e) => e.classList.toggle("on", s != null && e.dataset.s === s));
+}
+function focusOn(el, s) { el.addEventListener("pointerenter", () => setFocus(s)); el.addEventListener("pointerleave", () => setFocus(null)); return el; }
+function tag(el, s, cls) { el.dataset.s = s; if (cls) el.classList.add(cls); return el; }
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function drawIn(p, delay = 0, dur = 900) {  // line draws itself left to right
+  if (REDUCED || !p.getTotalLength) return p;
+  const n = p.getTotalLength();
+  p.style.strokeDasharray = n; p.style.strokeDashoffset = n; p.getBoundingClientRect();
+  p.style.transition = `stroke-dashoffset ${dur}ms cubic-bezier(.4,0,.2,1) ${delay}ms`;
+  p.style.strokeDashoffset = 0;
+  setTimeout(() => { p.style.strokeDasharray = ""; p.style.strokeDashoffset = ""; p.style.transition = ""; }, dur + delay + 80);
+  return p;
+}
+function pop(el, delay = 0) { el.classList.add("pop"); el.style.animationDelay = delay + "ms"; return el; }
+function pill(g, x, y, text, color, end) {  // coloured name tag at the end of a line
+  const gg = svgEl("g", { class: "pill", style: "cursor:pointer" }, g);
+  const r = svgEl("rect", { rx: 3, fill: color }, gg);
+  const t = svgEl("text", { x, y, "text-anchor": end ? "end" : "start" }, gg); t.textContent = text;
+  const w = t.getComputedTextLength() + 10;
+  r.setAttribute("x", end ? x - w + 5 : x - 5); r.setAttribute("y", y - 11); r.setAttribute("width", w); r.setAttribute("height", 15);
+  return gg;
 }
 
 /* ------------------------------------------------------------ data helpers */
@@ -190,19 +219,24 @@ function renderScatter() {
   const bySeries = {};
   for (const p of plotted) (bySeries[p.r.series] ??= []).push(p);
   const labels = [];
+  let si = 0;
   for (const [series, ps] of Object.entries(bySeries)) {
+    const d0 = 70 * si++;
     ps.sort((a, b) => (TX ? a.x - b.x : 0) || EXP_ORDER(a.r.variant) - EXP_ORDER(b.r.variant));
     const color = seriesColor(ps[0].r), shape = seriesShape(series);
-    if (ps.length > 1) line(gLines, ps.map(place), color, { opacity: 0.55 });
+    if (ps.length > 1) {
+      drawIn(tag(line(gLines, ps.map(place), color, { opacity: 0.55 }), series, "sline"), d0);
+      focusOn(line(gHit, ps.map(place), "transparent", { width: 14 }), series);
+    }
     ps.forEach((p, i) => {
       const [x, y] = place(p);
       const unknownX = TX ? p.x == null : p.x == null || p.x <= 0;
-      marker(gPts, shape, x, y, i === ps.length - 1 ? 6 : 4.5, color, color, unknownX);
+      pop(tag(marker(gPts, shape, x, y, i === ps.length - 1 ? 6 : 4.5, color, color, unknownX), series), d0 + 250 + i * 220);
       const xs_ = TX ? int(p.x) : S.x === "cost" ? (unknownX ? "API $0 · electricity not set" : usd(p.x)) : num(p.x, 2);
-      hit(gHit, x, y, 12, p.r.display, [[Y_LABEL[S.y], pct(p.y)], [X_LABEL[S.x], xs_], ["Success", pct(p.r.success_rate)], ["Critical errors", pct(p.r.critical_error_rate)], ["n", p.r.n]]);
+      focusOn(hit(gHit, x, y, 12, p.r.display, [[Y_LABEL[S.y], pct(p.y)], [X_LABEL[S.x], xs_], ["Success", pct(p.r.success_rate)], ["Critical errors", pct(p.r.critical_error_rate)], ["n", p.r.n]]), series);
     });
     const [lx, ly] = place(ps[ps.length - 1]);
-    labels.push({ x: lx + 10, y: ly + 4, text: series, color });
+    labels.push({ x: lx + 14, y: ly + 4, text: series, color, delay: d0 + 700 });
   }
   labels.sort((a, b) => a.y - b.y);
   const placed = [];
@@ -210,12 +244,12 @@ function renderScatter() {
     let moved = true;
     while (moved) {
       moved = false;
-      for (const p of placed) if (Math.abs(l.x - p.x) < 150 && Math.abs(l.y - p.y) < 14) { l.y = p.y + 14; moved = true; }
+      for (const p of placed) if (Math.abs(l.x - p.x) < 150 && Math.abs(l.y - p.y) < 18) { l.y = p.y + 18; moved = true; }
     }
     placed.push(l);
   }
-  for (const l of labels) { const t = svgEl("text", { x: Math.min(l.x, f.x1 - 4), y: l.y, class: "direct", "text-anchor": l.x > f.x1 - 200 ? "end" : "start" }, gLab); t.textContent = l.text; }
-  const items = Object.keys(bySeries).map((s) => ({ label: s, color: seriesColor(D.runs.find((r) => r.series === s), true), shape: seriesShape(s) }));
+  for (const l of labels) focusOn(pop(tag(pill(gLab, Math.min(l.x, f.x1 - 8), l.y, l.text, l.color, l.x > f.x1 - 150), l.text), l.delay), l.text);
+  const items = Object.keys(bySeries).map((s) => ({ label: s, series: s, color: seriesColor(D.runs.find((r) => r.series === s), true), shape: seriesShape(s) }));
   if (!TX) items.push({ label: "Pareto frontier", color: "--text-muted", kind: "line", dash: "2 5" });
   legendKey($("#scatter-legend"), items);
   const nUnknown = unknown.length;
@@ -229,9 +263,9 @@ function renderScatter() {
 /* ------------------------------------------------------------ 01 table */
 const noncomp = (r) => r.comparable === false;
 const COLS = [
-  ["display", "Model", (r) => `<span class="sw" style="background:${famColor(r.family)}"></span>${esc(r.series)}<span class="var">${esc(r.variant ?? "")}</span>${noncomp(r) ? '<span class="badge" title="Scored on an older, smaller split; not comparable">old split</span>' : ""}`, "l"],
+  ["display", "Model", (r) => `<span class="sw" style="background:${css(seriesColor(r, true))}"></span>${esc(r.series)}<span class="var">${esc(r.variant ?? "")}</span>${noncomp(r) ? '<span class="badge" title="Scored on an older, smaller split; not comparable">old split</span>' : ""}`, "l"],
   ["n", "n", (r) => int(r.n)],
-  ["score", "Score", (r) => pct(r.score)], ["success_rate", "Success", (r) => pct(r.success_rate)],
+  ["score", "Score", (r) => `<span class="bar"><i style="width:${Math.round((r.score ?? 0) * 100)}%;background:${css(seriesColor(r, true))}"></i></span>${pct(r.score)}`], ["success_rate", "Success", (r) => pct(r.success_rate)],
   ["schema_validity", "Schema", (r) => pct(r.schema_validity)], ["evidence_validity", "Evidence", (r) => pct(r.evidence_validity)],
   ["hallucination_rate", "Halluc.", (r) => pct(r.hallucination_rate)], ["unsupported_citation_rate", "Unsupp. cite", (r) => pct(r.unsupported_citation_rate)],
   ["pass@4", "pass@4", (r) => pct(r["pass@4"])], ["pass^4", "pass^4", (r) => pct(r["pass^4"])], ["brier", "Brier", (r) => num(r.brier, 3)], ["critical_error_rate", "Crit. err", (r) => pct(r.critical_error_rate)],
@@ -246,8 +280,9 @@ function renderTable() {
   const k = S.sort.key, val = (r) => (k === "cost1k" ? (r.family === "claude" ? r.cost_per_1k_requests_usd : costPer1k(r) ?? -1) : k === "display" ? r.display : r[k] ?? -Infinity);
   rs.sort((a, b) => { const va = val(a), vb = val(b); const c = typeof va === "string" ? va.localeCompare(vb) : va - vb; return S.sort.asc ? c : -c; });
   const head = "<thead><tr><th>#</th>" + COLS.map(([key, lab, , cls]) => `<th data-k="${key}" class="${cls || ""} ${S.sort.key === key ? "sorted" + (S.sort.asc ? " asc" : "") : ""}">${lab}</th>`).join("") + "</tr></thead>";
-  const body = "<tbody>" + rs.map((r, i) => `<tr class="${noncomp(r) ? "noncomp" : ""}"><td>${i + 1}</td>` + COLS.map(([, , f, cls]) => `<td class="${cls || ""}">${f(r)}</td>`).join("") + "</tr>").join("") + "</tbody>";
+  const body = "<tbody>" + rs.map((r, i) => `<tr data-s="${esc(r.series)}" class="${noncomp(r) ? "noncomp" : ""}"><td>${i + 1}</td>` + COLS.map(([, , f, cls]) => `<td class="${cls || ""}">${f(r)}</td>`).join("") + "</tr>").join("") + "</tbody>";
   $("#lb").innerHTML = head + body;
+  $("#lb").querySelectorAll("tr[data-s]").forEach((tr) => focusOn(tr, tr.dataset.s));
   $("#lb").querySelectorAll("th[data-k]").forEach((th) => th.addEventListener("click", () => {
     const key = th.dataset.k; S.sort = { key, asc: S.sort.key === key ? !S.sort.asc : key === "display" || /latency|ece|crit|halluc|cost|tok|unsupp|brier/.test(key) }; renderTable();
   }));
@@ -312,12 +347,18 @@ function renderScaling() {
     svgEl("text", { x: f.x1 + 4, y: y + 4, class: "direct" }, f.svg).textContent = c.series;
   }
   const g = svgEl("g", {}, f.svg);
-  for (const sr of sers) {
+  const gH = svgEl("g", {}, f.svg);
+  sers.forEach((sr, si) => {
     const ps = rs.filter((r) => r.series === sr).sort((a, b) => nOf(a) - nOf(b)), c = seriesColor(ps[0]);
-    line(g, ps.map((r) => [xs(nOf(r)), ys(r.score)]), c);
-    for (const r of ps) { marker(g, seriesShape(r.series), xs(nOf(r)), ys(r.score), 4.5, c); hit(g, xs(nOf(r)), ys(r.score), 10, r.display, [["Score", pct(r.score)], ["Train examples", int(nOf(r))]]); }
-  }
-  legendKey($("#scaling-legend"), sers.map((sr) => ({ label: sr, color: seriesColor(rs.find((r) => r.series === sr), true), kind: "line" })).concat(claudes.length ? [{ label: "Claude best (reference)", color: COL.claude, kind: "line", dash: "3 5" }] : []));
+    const xy = ps.map((r) => [xs(nOf(r)), ys(r.score)]);
+    drawIn(tag(line(g, xy, c), sr, "sline"), 70 * si);
+    if (ps.length > 1) focusOn(line(gH, xy, "transparent", { width: 14 }), sr);
+    ps.forEach((r, i) => {
+      pop(tag(marker(g, seriesShape(r.series), xy[i][0], xy[i][1], 4.5, c), sr), 70 * si + 250 + i * 220);
+      focusOn(hit(gH, xy[i][0], xy[i][1], 10, r.display, [["Score", pct(r.score)], ["Train examples", int(nOf(r))]]), sr);
+    });
+  });
+  legendKey($("#scaling-legend"), sers.map((sr) => ({ label: sr, series: sr, color: seriesColor(rs.find((r) => r.series === sr), true), kind: "line" })).concat(claudes.length ? [{ label: "Claude best (reference)", color: COL.claude, kind: "line", dash: "3 5" }] : []));
 }
 
 /* ------------------------------------------------------------ 03 reliability */

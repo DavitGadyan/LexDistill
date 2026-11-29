@@ -165,3 +165,25 @@ tr.noncomp td { color: var(--text-muted); background-image: repeating-linear-gra
 .badge { font-size: 11px; border: 1px solid var(--border); border-radius: 6px; padding: 0 5px; margin-left: 6px; color: var(--text-muted); }
 .heat td.cell { text-align: center; font-family: var(--mono); font-size: 12px; min-width: 64px; }
 .heat th.v { white-space: normal; font-size: 11.5px; }
+
+/* ---- hover focus + motion (leaderboard charts) ---- */
+[data-s] { transition: opacity .22s ease, stroke-width .22s ease; }
+body.has-focus svg [data-s]:not(.on), body.has-focus .legend [data-s]:not(.on) { opacity: .1; }
+body.has-focus svg path.sline.on { opacity: 1; stroke-width: 3.2; }
+body.has-focus table.lb tr[data-s]:not(.on) { opacity: .32; }
+body.has-focus table.lb tr.on td { background: var(--surface-2); }
+.legend .key[data-s] { cursor: pointer; }
+svg .pill text { fill: #12161b; font-size: 11px; font-weight: 650; }
+svg .pill rect { stroke: var(--surface-1); stroke-width: 1; }
+svg .pop { animation: pop .45s cubic-bezier(.2,.9,.3,1.3) backwards; transform-box: fill-box; transform-origin: center; }
+@keyframes pop { from { opacity: 0; transform: scale(.2); } }
+table.lb td .bar { display: inline-block; width: 64px; height: 7px; margin-right: 8px; background: var(--surface-2); border-radius: 2px; overflow: hidden; vertical-align: 1px; }
+table.lb td .bar i { display: block; height: 100%; border-radius: 2px; transform-origin: left; animation: grow .8s cubic-bezier(.2,.8,.2,1) backwards; }
+@keyframes grow { from { transform: scaleX(0); } }
+.tiles > * { animation: rise .5s ease backwards; }
+.tiles > *:nth-child(2) { animation-delay: 40ms; } .tiles > *:nth-child(3) { animation-delay: 80ms; } .tiles > *:nth-child(4) { animation-delay: 120ms; }
+.tiles > *:nth-child(n+5) { animation-delay: 160ms; } .tiles > *:nth-child(n+9) { animation-delay: 220ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { svg .pop, table.lb td .bar i, .tiles > * { animation: none; } [data-s] { transition: none; } }
+#scatter path[stroke-dasharray="2 5"] { transition: opacity .22s ease; }
+body.has-focus #scatter path[stroke-dasharray="2 5"] { opacity: .2; }
