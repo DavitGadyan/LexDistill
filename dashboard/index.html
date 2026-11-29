@@ -34,7 +34,7 @@
   <!-- 01 -->
   <section id="s1" class="sec">
     <div class="sec-head"><span class="num">01</span><h2>Leaderboard</h2>
-      <p class="sec-note">Better models sit higher; faster ones sit further left. Switch X to <em>Training examples</em> for the performance-vs-data curve. Lines join each student's distillation lineage: base (E0) → E1c → E2 → E3. All student runs use the same prompt (thinking off, compact JSON-key hint).</p></div>
+      <p class="sec-note">Better models sit higher. Each line is one model: its untuned base at the left (0 examples), then every retrain further right as the training set grows (E1c → E2 → E3). Switch X to <em>Latency</em> to compare speed. All student runs use the same prompt (thinking off, compact JSON-key hint).</p></div>
     <div class="controls" role="group" aria-label="Leaderboard controls">
       <label>Split <select id="c-split"></select></label>
       <label>Y <select id="c-y">
@@ -42,7 +42,7 @@
         <option value="schema_validity">Schema validity</option><option value="evidence_validity">Evidence validity</option>
         <option value="pass@4">pass@4</option><option value="pass^4">pass^4</option></select></label>
       <label>X <select id="c-x">
-        <option value="latency_p50_s" selected>Latency p50 (s)</option><option value="train_examples">Training examples</option>
+        <option value="train_examples" selected>Training examples</option><option value="latency_p50_s">Latency p50 (s)</option>
         <option value="output_tokens_mean">Output tokens / request</option><option value="peak_vram_gb">Peak VRAM (GB)</option><option value="cost">Cost per 1k requests (API models)</option></select></label>
       <div class="seg" role="radiogroup" aria-label="X scale">
         <button type="button" data-scale="log" class="on" role="radio" aria-checked="true">Log</button>

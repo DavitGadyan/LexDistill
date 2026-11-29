@@ -18,7 +18,7 @@ const TASK_NAMES = {
 };
 
 let D = null;
-const S = { split: "test", y: "score", x: "latency_p50_s", scale: "linear", rows: "best", sort: { key: "score", asc: false },
+const S = { split: "test", y: "score", x: "train_examples", scale: "linear", rows: "best", sort: { key: "score", asc: false },
   hidden: new Set(), mode: "no_think", cmp: [], train: 0 };
 
 /* ------------------------------------------------------------ formatting */
@@ -196,7 +196,7 @@ function renderScatter() {
   if (TX) floorX = 0;
   if (unknown.length && S.x === "cost") { floorX = useLog ? lo / 10 : 0; if (useLog) lo = floorX; }
   const f = frame(el, { h: 420 });
-  const xs = useLog ? logScale(lo, hi, f.x0 + 10, f.x1 - 90) : linScale(lo, hi, f.x0 + 10, f.x1 - 90);
+  const xs = useLog ? logScale(lo, hi, f.x0 + 10, f.x1 - 125) : linScale(lo, hi, f.x0 + 10, f.x1 - 125);
   const ymax = Math.min(1, Math.max(...pts.map((p) => p.y)) + 0.08), ymin = Math.max(0, Math.min(...pts.map((p) => p.y)) - 0.08);
   const ys = linScale(ymin, ymax, f.y0, f.y1);
   const xfmt = S.x === "cost" ? (v) => (floorX != null && Math.abs(v - floorX) < 1e-12 ? "local" : usd(v)) : (v) => (v >= 1000 ? (v / 1000) + "k" : String(+v.toFixed(2)));
@@ -218,17 +218,23 @@ function renderScatter() {
   const gLines = svgEl("g", {}, f.svg), gPts = svgEl("g", {}, f.svg), gLab = svgEl("g", {}, f.svg), gHit = svgEl("g", {}, f.svg);
   const bySeries = {};
   for (const p of plotted) (bySeries[p.r.series] ??= []).push(p);
+  // a logit-KD student starts from the plain base checkpoint, so its line starts at that base's E0 point
+  for (const [series, ps] of Object.entries(bySeries)) {
+    const e0 = / KD$/.test(series) && plotted.find((p) => p.r.exp === "E0" && p.r.series === series.replace(/ KD$/, ""));
+    if (e0 && !ps.some((p) => p.r.exp === "E0")) ps.push(e0);
+  }
   const labels = [];
   let si = 0;
   for (const [series, ps] of Object.entries(bySeries)) {
     const d0 = 70 * si++;
     ps.sort((a, b) => (TX ? a.x - b.x : 0) || EXP_ORDER(a.r.variant) - EXP_ORDER(b.r.variant));
-    const color = seriesColor(ps[0].r), shape = seriesShape(series);
+    const color = seriesColor((ps.find((p) => p.r.series === series) || ps[0]).r), shape = seriesShape(series);
     if (ps.length > 1) {
       drawIn(tag(line(gLines, ps.map(place), color, { opacity: 0.55 }), series, "sline"), d0);
       focusOn(line(gHit, ps.map(place), "transparent", { width: 14 }), series);
     }
     ps.forEach((p, i) => {
+      if (p.r.series !== series) return;  // borrowed base point: drawn by its own series
       const [x, y] = place(p);
       const unknownX = TX ? p.x == null : p.x == null || p.x <= 0;
       pop(tag(marker(gPts, shape, x, y, i === ps.length - 1 ? 6 : 4.5, color, color, unknownX), series), d0 + 250 + i * 220);
@@ -248,7 +254,7 @@ function renderScatter() {
     }
     placed.push(l);
   }
-  for (const l of labels) focusOn(pop(tag(pill(gLab, Math.min(l.x, f.x1 - 8), l.y, l.text, l.color, l.x > f.x1 - 150), l.text), l.delay), l.text);
+  for (const l of labels) focusOn(pop(tag(pill(gLab, l.x, l.y, l.text, l.color, false), l.text), l.delay), l.text);
   const items = Object.keys(bySeries).map((s) => ({ label: s, series: s, color: seriesColor(D.runs.find((r) => r.series === s), true), shape: seriesShape(s) }));
   if (!TX) items.push({ label: "Pareto frontier", color: "--text-muted", kind: "line", dash: "2 5" });
   legendKey($("#scatter-legend"), items);
