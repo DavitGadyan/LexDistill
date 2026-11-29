@@ -27,6 +27,7 @@ training:
   weight_decay: 0.01
   lr_scheduler_type: "cosine"
   gradient_checkpointing: true
+  upcast_embeddings: false       # keep frozen embed/lm_head in bf16 (fp32 upcast alone OOMs 16 GB at 12-14B)
   logging_steps: 5
   eval_strategy: "steps"
   eval_steps: 25                 # dense eval_loss curve for the dashboard

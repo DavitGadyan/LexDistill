@@ -135,9 +135,11 @@ function renderHero() {
   const bn = (r) => r.base || "Qwen3-4B", bases = [...new Set(cur.map(bn))].sort();
   const cl = bestOf(rs.filter((r) => r.family === "claude"));
   const tiles = bases.flatMap((b) => {
-    const e0 = bestOf(cur.filter((r) => r.exp === "E0" && bn(r) === b)), d = bestOf(cur.filter((r) => r.exp !== "E0" && bn(r) === b));
-    return [[pct(e0?.score), `${b} base`, e0 ? `n=${e0.n} · ${S.split}` : "not run"],
-      [pct(d?.score), `${b} distilled`, d ? `${d.exp} · ${d.n} items` + (e0 ? ` · ${d.score >= e0.score ? "+" : ""}${Math.round((d.score - e0.score) * 100)} pp` : "") : "not run"]];
+    const b0 = b.replace(/ KD$/, "");  // KD student starts from the plain base checkpoint
+    const e0 = bestOf(cur.filter((r) => r.exp === "E0" && bn(r) === b0)), d = bestOf(cur.filter((r) => r.exp !== "E0" && bn(r) === b));
+    const baseTile = b0 === b ? [[pct(e0?.score), `${b} base`, e0 ? `n=${e0.n} · ${S.split}` : "not run"]] : [];
+    return [...baseTile,
+      [pct(d?.score), b0 === b ? `${b} distilled` : `${b0} + logit KD from distilled 8B`, d ? `${d.exp} · ${d.n} items` + (e0 ? ` · ${d.score >= e0.score ? "+" : ""}${Math.round((d.score - e0.score) * 100)} pp` : "") : "not run"]];
   });
   if (cl) tiles.push([pct(cl.score), "Best Claude", cl.display]);
   $("#hero-stats").innerHTML = tiles.map(([v, l, s]) => `<div class="stat"><div class="v">${v}</div><div class="l">${esc(l)}</div><div class="s">${esc(s)}</div></div>`).join("");

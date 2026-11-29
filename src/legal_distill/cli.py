@@ -396,7 +396,12 @@ def dashboard(port: int = 8765, demo: bool = typer.Option(False, help="load the 
     data = repo_path("fixtures/demo_dashboard_data.json") if demo else repo_path("reports/dashboard_data.json")
     if not data.exists():
         raise typer.BadParameter(f"{data} missing — run `lexdistill report` (or use --demo)")
-    shutil.copy(data, root / "dashboard_data.json")
+    dst = root / "dashboard_data.json"
+    dst.unlink(missing_ok=True)
+    try:  # symlink so a later `lexdistill report` shows up on refresh without restarting the server
+        dst.symlink_to(data.resolve())
+    except OSError:
+        shutil.copy(data, dst)
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
     url = f"http://127.0.0.1:{port}/"
     con.print(f"serving {root} at {url} ({'DEMO' if demo else 'real'} data) — Ctrl+C to stop")

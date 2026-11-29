@@ -124,6 +124,13 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
                                                  trust_remote_code=s["trust_remote_code"])
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=t["gradient_checkpointing"])
+    if not t.get("upcast_embeddings", True):
+        # prepare_model_for_kbit_training upcasts every non-quantized weight to fp32. For 12-14B models with
+        # ~131-152k vocabularies that makes the frozen embed_tokens + lm_head ~5-6 GB, which alone OOMs 16 GB.
+        # They are frozen (LoRA does not touch them), so keep them in the compute dtype.
+        for mod in (model.get_input_embeddings(), model.get_output_embeddings()):
+            if mod is not None:
+                mod.to(compute_dtype)
     model = get_peft_model(model, LoraConfig(r=l["r"], lora_alpha=l["alpha"], lora_dropout=l["dropout"],
                                              target_modules=l["target_modules"], bias="none", task_type="CAUSAL_LM"))
     trainable, total = model.get_nb_trainable_parameters()
