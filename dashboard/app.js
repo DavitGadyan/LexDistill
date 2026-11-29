@@ -482,7 +482,7 @@ function renderTraining() {
 
 /* ------------------------------------------------------------ 09 scaling */
 const SPLITS3 = ["test", "gold", "ood"];
-const BASE_COLORS = { "Qwen3-4B": "--series-1", "Qwen3-8B": "--series-3", "Qwen3-1.7B": "#7fa7e8", "Qwen3-14B": "#0f6b4f", "Qwen3-4B KD": "#8e6bd1", "Phi-4 14B": "#d6477f", "Mistral-Nemo 12B": "#e07b39", "Granite-3.3 8B": "#2aa5b8" };
+const BASE_COLORS = { "Qwen3-4B": "--series-1", "Qwen3-8B": "--series-3", "Qwen3-1.7B": "#7fa7e8", "Qwen3-14B": "#0f6b4f", "Qwen3-4B KD": "#8e6bd1", "Phi-4 14B": "#d6477f", "Mistral-Nemo 12B": "#e07b39", "Granite-3.3 8B": "#2aa5b8", "Granite-4.2 8B": "#167a8a", "Qwen3.5-9B": "#3d4fc4", "Gemma-4 12B": "#c9a227", "Ministral-3 8B": "#b85c1e", "DeepSeek-R1 8B": "#6b7fd6", "GLM-4 9B": "#7d8a2e" };
 function trainRows(r) { const t = D.training.find((t) => t.experiment === r.exp && (t.base_name || "Qwen3-4B") === (r.base || "Qwen3-4B") && t.train_examples != null); return t?.train_examples ?? null; }
 function renderScale() {
   const key = ($("#c-sm") || {}).value || "score", lab = { score: "Score", success_rate: "Success rate", critical_error_rate: "Critical-error rate" }[key];

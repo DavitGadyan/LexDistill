@@ -18,7 +18,7 @@ lora:
   target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]  # E2: + MLP
 
 training:
-  max_seq_length: 2560           # run_gpu_sweep.sh retries shorter lengths in a fresh process on OOM
+  max_seq_length: 2048           # run_gpu_sweep.sh retries shorter lengths in a fresh process on OOM
   per_device_train_batch_size: 1
   gradient_accumulation_steps: 8
   learning_rate: 0.0001
@@ -28,6 +28,7 @@ training:
   lr_scheduler_type: "cosine"
   gradient_checkpointing: true
   upcast_embeddings: false       # keep frozen embed/lm_head in bf16 (fp32 upcast alone OOMs 16 GB at 12-14B)
+  chunked_loss: true             # lm_head + CE on 256 answer positions at a time (never the full [answer x vocab] logits)
   logging_steps: 5
   eval_strategy: "steps"
   eval_steps: 25                 # dense eval_loss curve for the dashboard

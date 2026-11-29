@@ -79,6 +79,44 @@ def completion_only_loss(model, inputs, num_items_in_batch=None, return_outputs=
     return (loss, out) if return_outputs else loss
 
 
+def chunked_completion_loss(model, inputs, num_items_in_batch=None, return_outputs=False, chunk: int = 256):
+    """completion_only_loss, but the answer-position logits are never materialised all at once.
+
+    With a ~150k vocabulary, ~1k answer tokens give a [1k x 152k] fp32 logits tensor (~0.6 GB) plus its
+    softmax and gradient (~2 GB together). Here the decoder runs once, then lm_head + cross-entropy run on
+    `chunk` positions at a time under activation checkpointing, so only one chunk's logits are alive.
+    Same value and gradients as completion_only_loss. Only for models whose logits are a plain
+    lm_head(hidden) (no softcapping / logit scaling): Qwen3, Mistral, Phi-3/4.
+    """
+    import torch
+    import torch.nn.functional as F
+    from torch.utils.checkpoint import checkpoint
+
+    labels = inputs["labels"]
+    L = labels.shape[1]
+    has = (labels != -100).any(dim=0).nonzero()
+    first = int(has[0]) if len(has) else L - 1
+    k = L - first + 1
+    base = model.get_base_model() if hasattr(model, "get_base_model") else model
+    hidden = base.model(input_ids=inputs["input_ids"], attention_mask=inputs["attention_mask"]).last_hidden_state
+    h = hidden[:, L - k:L - 1]                         # positions L-k .. L-2
+    target = labels[:, L - k + 1:]                     # tokens   L-k+1 .. L-1
+    lm_head = base.get_output_embeddings()
+
+    def piece(hs, ts):
+        lg = lm_head(hs).float()
+        return F.cross_entropy(lg.reshape(-1, lg.shape[-1]), ts.reshape(-1), ignore_index=-100, reduction="sum")
+
+    ce = h.new_zeros((), dtype=torch.float32)
+    for s in range(0, h.shape[1], chunk):
+        ts = target[:, s:s + chunk]
+        if (ts != -100).any():
+            ce = ce + checkpoint(piece, h[:, s:s + chunk], ts, use_reentrant=False)
+    denom = num_items_in_batch if num_items_in_batch is not None else (target != -100).sum()
+    loss = ce / torch.as_tensor(denom, device=ce.device).clamp(min=1)
+    return (loss, {"loss": loss}) if return_outputs else loss
+
+
 def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir: Path, run_dir: Path,
                 max_examples: int | None) -> dict:
     import torch
@@ -123,14 +161,17 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
                                                  device_map={"": 0}, dtype=compute_dtype,
                                                  trust_remote_code=s["trust_remote_code"])
     model.config.use_cache = False
-    model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=t["gradient_checkpointing"])
-    if not t.get("upcast_embeddings", True):
+    if t.get("upcast_embeddings", True):
+        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=t["gradient_checkpointing"])
+    else:
         # prepare_model_for_kbit_training upcasts every non-quantized weight to fp32. For 12-14B models with
-        # ~131-152k vocabularies that makes the frozen embed_tokens + lm_head ~5-6 GB, which alone OOMs 16 GB.
-        # They are frozen (LoRA does not touch them), so keep them in the compute dtype.
-        for mod in (model.get_input_embeddings(), model.get_output_embeddings()):
-            if mod is not None:
-                mod.to(compute_dtype)
+        # ~131-152k vocabularies the frozen embed_tokens + lm_head then need ~5-6 GB, which OOMs 16 GB (the
+        # upcast itself fails). They are frozen, so do the same preparation but leave them in the compute dtype.
+        for prm in model.parameters():
+            prm.requires_grad = False
+        if t["gradient_checkpointing"]:
+            model.gradient_checkpointing_enable()
+            model.enable_input_require_grads()
     model = get_peft_model(model, LoraConfig(r=l["r"], lora_alpha=l["alpha"], lora_dropout=l["dropout"],
                                              target_modules=l["target_modules"], bias="none", task_type="CAUSAL_LM"))
     trainable, total = model.get_nb_trainable_parameters()
@@ -148,7 +189,8 @@ def _train_once(cfg: dict, train_rows: list[dict], val_rows: list[dict], out_dir
             t_ids = inputs.pop("teacher_topk_ids", None)
             t_lp = inputs.pop("teacher_topk_logprobs", None)
             if t_ids is None:  # plain SFT, and KD runs' eval batches (no teacher cache for validation rows)
-                return completion_only_loss(model, inputs, kwargs.get("num_items_in_batch"), return_outputs)
+                fn = chunked_completion_loss if t.get("chunked_loss") else completion_only_loss
+                return fn(model, inputs, kwargs.get("num_items_in_batch"), return_outputs)
             from .kd import kd_completion_loss
 
             return kd_completion_loss(model, inputs, t_ids, t_lp, kd["temperature"], kd["alpha"],

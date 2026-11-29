@@ -28,6 +28,7 @@ training:
   lr_scheduler_type: "cosine"
   gradient_checkpointing: true
   upcast_embeddings: false       # keep frozen embed/lm_head in bf16 (fp32 upcast alone OOMs 16 GB at 12-14B)
+  chunked_loss: true             # lm_head + CE on 256 answer positions at a time (never the full [answer x vocab] logits)
   logging_steps: 5
   eval_strategy: "steps"
   eval_steps: 25                 # dense eval_loss curve for the dashboard

@@ -52,7 +52,9 @@ def load_runs() -> list[dict]:
 
 
 # student base checkpoints, matched against run labels / adapter dirs / HF model ids (first match wins)
-BASE_NAMES = [(r"qwen3-4b-kd", "Qwen3-4B KD"), (r"qwen3-1[.-]7b", "Qwen3-1.7B"), (r"qwen3-14b", "Qwen3-14B"),
+BASE_NAMES = [(r"deepseek-r1.*qwen3-8b", "DeepSeek-R1 8B"), (r"qwen3[.-]5-9b", "Qwen3.5-9B"), (r"gemma-4-12b", "Gemma-4 12B"),
+              (r"ministral-3-8b", "Ministral-3 8B"), (r"glm-4-9b", "GLM-4 9B"), (r"granite-4[.-]2-8b", "Granite-4.2 8B"),
+              (r"qwen3-4b-kd", "Qwen3-4B KD"), (r"qwen3-1[.-]7b", "Qwen3-1.7B"), (r"qwen3-14b", "Qwen3-14B"),
               (r"qwen3-8b", "Qwen3-8B"), (r"qwen3-4b", "Qwen3-4B"), (r"phi-4", "Phi-4 14B"),
               (r"mistral-nemo", "Mistral-Nemo 12B"), (r"granite-3[.-]3-8b", "Granite-3.3 8B")]
 
