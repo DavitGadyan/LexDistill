@@ -15,7 +15,7 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]  # E2: + MLP
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj_qkv, in_proj_z, out_proj, gate_proj, up_proj, down_proj]  # + Gated DeltaNet (linear-attention) projections
 
 training:
   max_seq_length: 3072           # run_gpu_sweep.sh retries shorter lengths in a fresh process on OOM
@@ -27,6 +27,8 @@ training:
   weight_decay: 0.01
   lr_scheduler_type: "cosine"
   gradient_checkpointing: true
+  upcast_embeddings: false       # 248k vocab, untied: fp32 embed+lm_head alone would be ~8 GB
+  chunked_loss: true
   logging_steps: 5
   eval_strategy: "steps"
   eval_steps: 25                 # dense eval_loss curve for the dashboard

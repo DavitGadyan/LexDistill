@@ -15,7 +15,7 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]  # E2: + MLP
+  target_modules: ".*language_model.*\\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)"  # text decoder only (skip vision/audio embedders)
 
 training:
   max_seq_length: 3072           # run_gpu_sweep.sh retries shorter lengths in a fresh process on OOM
