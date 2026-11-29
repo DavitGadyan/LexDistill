@@ -1,0 +1,274 @@
+{
+  "label": "base-qwen3-14b@no_think_promptv2",
+  "split": "test",
+  "model_spec": "base",
+  "mode": "no_think",
+  "n": 51,
+  "kind": "student",
+  "score": 0.5915669170187242,
+  "success_rate": 0.39215686274509803,
+  "schema_validity": 1.0,
+  "evidence_validity": 0.9340659340659341,
+  "unsupported_citation_rate": 0.3137254901960784,
+  "critical_error_rate": 0.49019607843137253,
+  "critical_error_types": {
+    "unsupported_citation": 16,
+    "numeric_mismatch_vs_reference": 4,
+    "due_date_mismatch_vs_reference": 3,
+    "evidence_not_in_source": 3
+  },
+  "hallucination_rate": 0.15492957746478872,
+  "ece": 0.5519607843137252,
+  "brier": 0.5395588235294118,
+  "reliability": [
+    {
+      "lo": 0.0,
+      "hi": 0.1,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.2,
+      "hi": 0.3,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.3,
+      "hi": 0.4,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.4,
+      "hi": 0.5,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.5,
+      "hi": 0.6,
+      "n": 10,
+      "conf": 0.5,
+      "acc": 0.7
+    },
+    {
+      "lo": 0.6,
+      "hi": 0.7,
+      "n": 2,
+      "conf": 0.6,
+      "acc": 1.0
+    },
+    {
+      "lo": 0.7,
+      "hi": 0.8,
+      "n": 4,
+      "conf": 0.7375,
+      "acc": 0.25
+    },
+    {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 1,
+      "conf": 0.85,
+      "acc": 0.0
+    },
+    {
+      "lo": 0.9,
+      "hi": 1.0,
+      "n": 34,
+      "conf": 0.9573529411764703,
+      "acc": 0.29411764705882354
+    }
+  ],
+  "abstention_recall": 1.0,
+  "abstention_precision": 0.6666666666666666,
+  "false_abstention_rate": 0.12195121951219512,
+  "missed_abstention": 0,
+  "n_should_abstain": 10,
+  "retrieval_hit_rate": null,
+  "latency_p50_s": 21.073689499986358,
+  "latency_p95_s": 31.183641426003305,
+  "ttft_p50_s": 0.8799706730060279,
+  "ttft_p95_s": 1.8847908059833571,
+  "tpot_p50_ms": 35.14353666783068,
+  "tokens_per_s_p50": 27.149311732129373,
+  "output_tokens_mean": 555.8039215686274,
+  "latency_cdf": [
+    9.520327221020125,
+    9.69392384798266,
+    10.246476832020562,
+    10.493776537012309,
+    11.528835780045483,
+    11.606908034998924,
+    11.638808257004712,
+    11.75632243201835,
+    12.650971628027037,
+    13.949132717039902,
+    14.298689864983317,
+    15.849964714958332,
+    16.284159137983806,
+    16.48059057298815,
+    16.692531815031543,
+    16.73798627598444,
+    16.996831474010833,
+    17.154307857039385,
+    18.141199906007387,
+    18.212381246034056,
+    18.962359382014256,
+    19.023661984014325,
+    19.117777229985222,
+    19.899942174961325,
+    20.86284162598895,
+    21.073689499986358,
+    21.403796087019145,
+    21.968900572042912,
+    22.355794057017192,
+    23.599353800993413,
+    23.73361577600008,
+    23.774479092971887,
+    23.875804523995612,
+    23.941675074980594,
+    24.101686920039356,
+    24.265431509993505,
+    24.532137701986358,
+    24.58154544699937,
+    24.70426143601071,
+    25.15349584800424,
+    25.16209527698811,
+    25.549048742977902,
+    26.18018375604879,
+    26.283943116955925,
+    26.75904047000222,
+    28.428268424991984,
+    28.50226094998652,
+    28.704727992007975,
+    33.662554859998636,
+    34.93587691098219,
+    40.152666564972606
+  ],
+  "peak_vram_gb": 10.384,
+  "total_cost_usd": 0,
+  "cost_per_1k_requests_usd": null,
+  "cost_per_success_usd": null,
+  "per_task": {
+    "deadline_calendar": {
+      "n": 4,
+      "primary": 0.25,
+      "success_rate": 0.25,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.75
+    },
+    "document_checklist": {
+      "n": 4,
+      "primary": 0.16666666666666666,
+      "success_rate": 0.25,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.75
+    },
+    "eligibility_assessment": {
+      "n": 7,
+      "primary": 0.7142857142857143,
+      "success_rate": 0.42857142857142855,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.42857142857142855,
+      "macro_f1": 0.5166666666666666,
+      "confusion": {
+        "labels": [
+          "insufficient_information",
+          "likely_eligible",
+          "likely_not_eligible"
+        ],
+        "matrix": [
+          [
+            3,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            2
+          ]
+        ]
+      }
+    },
+    "issue_spotting_abstention": {
+      "n": 11,
+      "primary": 0.9090909090909091,
+      "success_rate": 0.7272727272727273,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.2727272727272727
+    },
+    "status_transition": {
+      "n": 4,
+      "primary": 1.0,
+      "success_rate": 0.25,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.75,
+      "macro_f1": 1.0,
+      "confusion": {
+        "labels": [
+          "conditional",
+          "no",
+          "yes"
+        ],
+        "matrix": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ]
+        ]
+      }
+    },
+    "statute_qa": {
+      "n": 10,
+      "primary": 0.4645614927241433,
+      "success_rate": 0.3,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.2
+    },
+    "tax_computation": {
+      "n": 11,
+      "primary": 0.6363636363636364,
+      "success_rate": 0.2727272727272727,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.7272727272727273
+    }
+  },
+  "passk_problems": 0,
+  "meta": {
+    "timestamp": "2026-11-29T11:32:04+0400",
+    "git_commit": "3af86c1104cea852d269357041d2c525f0c9d7cf",
+    "python": "3.12.3",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39"
+  },
+  "wall_time_s": 1121.9
+}

@@ -1,0 +1,182 @@
+{
+  "label": "base@no_think",
+  "split": "ood",
+  "model_spec": "base",
+  "mode": "no_think",
+  "n": 26,
+  "kind": "student",
+  "score": 0.0,
+  "success_rate": 0.0,
+  "schema_validity": 0.0,
+  "evidence_validity": null,
+  "unsupported_citation_rate": 0.0,
+  "critical_error_rate": 1.0,
+  "critical_error_types": {
+    "schema_invalid": 26
+  },
+  "hallucination_rate": null,
+  "ece": null,
+  "brier": null,
+  "reliability": [
+    {
+      "lo": 0.0,
+      "hi": 0.1,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.2,
+      "hi": 0.3,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.3,
+      "hi": 0.4,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.4,
+      "hi": 0.5,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.5,
+      "hi": 0.6,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.6,
+      "hi": 0.7,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.7,
+      "hi": 0.8,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.9,
+      "hi": 1.0,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    }
+  ],
+  "abstention_recall": 0.0,
+  "abstention_precision": null,
+  "false_abstention_rate": 0.0,
+  "missed_abstention": 7,
+  "n_should_abstain": 7,
+  "retrieval_hit_rate": null,
+  "latency_p50_s": 4.210868781490717,
+  "latency_p95_s": 17.34698071650928,
+  "ttft_p50_s": 0.254748148508952,
+  "ttft_p95_s": 0.26334048175340286,
+  "tpot_p50_ms": 20.39515064193338,
+  "tokens_per_s_p50": 46.81747625951766,
+  "output_tokens_mean": 308.9230769230769,
+  "latency_cdf": [
+    2.0951402240025345,
+    2.3897826849715784,
+    2.5401726590062026,
+    2.6517763109877706,
+    3.1374623739975505,
+    3.159215066989418,
+    3.699609523988329,
+    3.7900974929798394,
+    3.86608552801772,
+    4.074560951994499,
+    4.126709789998131,
+    4.184115879994351,
+    4.203007136005908,
+    4.218730426975526,
+    4.254617517028237,
+    5.211892914987402,
+    6.306883634999394,
+    6.941560757026309,
+    7.238504262990318,
+    7.571556734998012,
+    10.106847729999572,
+    10.199277998006437,
+    11.092645837023156,
+    11.59075398001005,
+    19.265722962009022,
+    21.981028737005545
+  ],
+  "peak_vram_gb": 3.413,
+  "total_cost_usd": 0,
+  "cost_per_1k_requests_usd": null,
+  "cost_per_success_usd": null,
+  "per_task": {
+    "document_checklist": {
+      "n": 3,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "eligibility_assessment": {
+      "n": 5,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "issue_spotting_abstention": {
+      "n": 5,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "status_transition": {
+      "n": 4,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "statute_qa": {
+      "n": 9,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    }
+  },
+  "passk_problems": 0,
+  "meta": {
+    "timestamp": "2026-11-28T04:51:13+0400",
+    "git_commit": "ddca2ced00791f69732e97dd111d9da6fc27027f",
+    "python": "3.12.3",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39"
+  },
+  "wall_time_s": 190.3
+}

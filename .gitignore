@@ -29,8 +29,6 @@ artifacts/*
 experiments/*
 !experiments/.gitkeep
 mlruns/
-reports/*
-!reports/.gitkeep
 results_bundle*.tar.gz
 *.safetensors
 *.bin
