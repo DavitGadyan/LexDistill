@@ -82,13 +82,13 @@ def q4(label, s):
         if label == "KD E3" and is_kd(r): return r
         if label != "KD E3" and r["exp"] == label and not is_kd(r): return r
 fig, ax = plt.subplots(figsize=(7.5, 3.2))
-labels = ["E0", "E1c", "E2", "E3", "KD E3"]
-ex = {"E0": 0, "E1c": 200, "E2": 404, "E3": 826, "KD E3": 826}
+labels = ["E0", "E1c", "E2", "E3", "KD E3"] + [e for e in ("E4", "E5", "E6") if q4(e, "test")]
+ex = {"E0": "0 ex.", "E1c": "200 ex.", "E2": "404 ex.", "E3": "826 ex.", "KD E3": "826 ex.", "E4": "RFT", "E5": "DPO", "E6": "GRPO"}
 for s, c, m in zip(SPLITS, [BLUE, ORANGE, "#3aa676"], ["o", "s", "^"]):
     ys = [(q4(l, s) or {}).get("score") for l in labels]
     ax.plot(labels, [y * 100 if y is not None else None for y in ys], marker=m, color=c, label=s)
 ax.set_ylabel("Score (%)"); ax.grid(alpha=.3); ax.legend(frameon=False, fontsize=8)
-ax.set_xticks(range(len(labels))); ax.set_xticklabels([f"{l}\n({ex[l]} ex.)" for l in labels], fontsize=8)
+ax.set_xticks(range(len(labels))); ax.set_xticklabels([f"{l}\n({ex[l]})" for l in labels], fontsize=8)
 for sp in ("top", "right"): ax.spines[sp].set_visible(False)
 chart_prog = svg(fig)
 
@@ -171,7 +171,9 @@ cells = [(f, s, sft(f, s)["score"] - get(f, "E0", s)["score"]) for f in fams for
 regress = [c for c in cells if c[2] < 0]
 n_up = len(cells) - len(regress)
 reg_txt = "; ".join(f"{f} on {s} ({d*100:+.1f} pp)" for f, s, d in regress) or "none"
-ece_drop = sum(sft(f, s)["ece"] < get(f, "E0", s)["ece"] for f in fams for s in SPLITS)
+ece_cells = [(sft(f, s)["ece"], get(f, "E0", s)["ece"]) for f in fams for s in SPLITS]
+ece_cells = [(a, b) for a, b in ece_cells if a is not None and b is not None]  # ECE undefined when a run has no scorable confidences
+ece_drop = sum(a < b for a, b in ece_cells)
 
 tiles = "".join(f"<div class='tile'><div class='k'>Best on {s}</div><div class='v'>{pct(best[s]['score'])}</div>"
                 f"<div class='s'>{html.escape(best[s]['display'].replace(f' ({MODE})',''))}</div></div>" for s in SPLITS)
@@ -209,7 +211,7 @@ All numbers measured by this repository; prompt mode <code>{MODE}</code> unless 
 <li>The best test-split student is <b>{html.escape(best['test']['display'].replace(f' ({MODE})',''))}</b> at {pct(best['test']['score'])} (success {pct(best['test']['success_rate'])}, critical errors {pct(best['test']['critical_error_rate'])}).</li>
 <li>Unsupported-citation rate falls from a mean of {sum(unsup_base)/len(unsup_base)*100:.1f}% in base models to {sum(unsup_sft)/len(unsup_sft)*100:.1f}% after SFT. Schema validity is 95–100% for every E3 student.</li>
 <li>The biggest gains come from the students whose base models mostly failed the output format (Qwen3-1.7B, Granite-3.3 8B, Mistral-Nemo 12B: base schema validity 26–80%). SFT brings their schema validity to 95–100%.</li>
-<li>Calibration: ECE is lower after SFT in {ece_drop} of {len(cells)} cells.</li>
+<li>Calibration: ECE is lower after SFT in {ece_drop} of {len(ece_cells)} cells with ECE defined.</li>
 <li>Caveat: the eval sets are small (test 51, gold 23, OOD 42), so differences of a few points between E3 students are within noise.</li>
 </ul>
 

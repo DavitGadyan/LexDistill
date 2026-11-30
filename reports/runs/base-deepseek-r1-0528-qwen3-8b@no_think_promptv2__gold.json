@@ -1,0 +1,193 @@
+{
+  "label": "base-deepseek-r1-0528-qwen3-8b@no_think_promptv2",
+  "split": "gold",
+  "model_spec": "base",
+  "mode": "no_think",
+  "n": 23,
+  "kind": "student",
+  "score": 0.0,
+  "success_rate": 0.0,
+  "schema_validity": 0.0,
+  "evidence_validity": null,
+  "unsupported_citation_rate": 0.0,
+  "critical_error_rate": 1.0,
+  "critical_error_types": {
+    "empty_or_unparseable": 23
+  },
+  "hallucination_rate": null,
+  "ece": null,
+  "brier": null,
+  "reliability": [
+    {
+      "lo": 0.0,
+      "hi": 0.1,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.2,
+      "hi": 0.3,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.3,
+      "hi": 0.4,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.4,
+      "hi": 0.5,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.5,
+      "hi": 0.6,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.6,
+      "hi": 0.7,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.7,
+      "hi": 0.8,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.9,
+      "hi": 1.0,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    }
+  ],
+  "abstention_recall": 0.0,
+  "abstention_precision": null,
+  "false_abstention_rate": 0.0,
+  "missed_abstention": 2,
+  "n_should_abstain": 2,
+  "retrieval_hit_rate": null,
+  "latency_p50_s": 36.45261175499763,
+  "latency_p95_s": 38.219339660019614,
+  "ttft_p50_s": 0.5653927060193382,
+  "ttft_p95_s": 1.043202379567083,
+  "tpot_p50_ms": 23.424166712055975,
+  "tokens_per_s_p50": 42.13689845664941,
+  "output_tokens_mean": 1536.0,
+  "latency_cdf": [
+    35.966663163970225,
+    36.00434191804379,
+    36.05952295201132,
+    36.1118217339972,
+    36.163959074998274,
+    36.23781476501608,
+    36.251993481011596,
+    36.30934470804641,
+    36.35496036201948,
+    36.37062831700314,
+    36.388605426007416,
+    36.45261175499763,
+    36.75591389997862,
+    36.79552949900972,
+    36.88714957702905,
+    36.904339937958866,
+    36.98682023899164,
+    37.18065256800037,
+    37.941823930013925,
+    38.07592194300378,
+    38.12402633903548,
+    38.22993002901785,
+    38.230228496016935
+  ],
+  "peak_vram_gb": 7.129,
+  "total_cost_usd": 0,
+  "cost_per_1k_requests_usd": null,
+  "cost_per_success_usd": null,
+  "per_task": {
+    "deadline_calendar": {
+      "n": 4,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "document_checklist": {
+      "n": 1,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "eligibility_assessment": {
+      "n": 1,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "issue_spotting_abstention": {
+      "n": 3,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "status_transition": {
+      "n": 1,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "statute_qa": {
+      "n": 2,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    },
+    "tax_computation": {
+      "n": 11,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.0,
+      "critical_error_rate": 1.0
+    }
+  },
+  "passk_problems": 0,
+  "meta": {
+    "timestamp": "2026-11-30T03:30:03+0400",
+    "git_commit": "fb1a203e14508f85ef0eb527374de07cd54cf02f",
+    "python": "3.12.3",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39"
+  },
+  "wall_time_s": 966.9
+}

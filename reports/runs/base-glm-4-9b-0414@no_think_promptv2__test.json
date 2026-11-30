@@ -1,0 +1,280 @@
+{
+  "label": "base-glm-4-9b-0414@no_think_promptv2",
+  "split": "test",
+  "model_spec": "base",
+  "mode": "no_think",
+  "n": 51,
+  "kind": "student",
+  "score": 0.34674504067361206,
+  "success_rate": 0.0196078431372549,
+  "schema_validity": 0.7450980392156863,
+  "evidence_validity": 0.7758620689655172,
+  "unsupported_citation_rate": 0.34782608695652173,
+  "critical_error_rate": 0.9019607843137255,
+  "critical_error_types": {
+    "evidence_not_in_source": 16,
+    "unsupported_citation": 14,
+    "empty_answer": 12,
+    "schema_invalid": 10,
+    "numeric_mismatch_vs_reference": 5,
+    "due_date_mismatch_vs_reference": 3,
+    "empty_or_unparseable": 3,
+    "calc_step_wrong": 3
+  },
+  "hallucination_rate": 0.25925925925925924,
+  "ece": 0.7934210526315789,
+  "brier": 0.72625,
+  "reliability": [
+    {
+      "lo": 0.0,
+      "hi": 0.1,
+      "n": 3,
+      "conf": 0.0,
+      "acc": 0.0
+    },
+    {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.2,
+      "hi": 0.3,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.3,
+      "hi": 0.4,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.4,
+      "hi": 0.5,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.5,
+      "hi": 0.6,
+      "n": 1,
+      "conf": 0.5,
+      "acc": 0.0
+    },
+    {
+      "lo": 0.6,
+      "hi": 0.7,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.7,
+      "hi": 0.8,
+      "n": 0,
+      "conf": null,
+      "acc": null
+    },
+    {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 16,
+      "conf": 0.8000000000000002,
+      "acc": 0.0625
+    },
+    {
+      "lo": 0.9,
+      "hi": 1.0,
+      "n": 18,
+      "conf": 0.9916666666666666,
+      "acc": 0.0
+    }
+  ],
+  "abstention_recall": 1.0,
+  "abstention_precision": 0.6666666666666666,
+  "false_abstention_rate": 0.12195121951219512,
+  "missed_abstention": 0,
+  "n_should_abstain": 10,
+  "retrieval_hit_rate": null,
+  "latency_p50_s": 16.941951975983102,
+  "latency_p95_s": 31.44610331900185,
+  "ttft_p50_s": 0.568043814972043,
+  "ttft_p95_s": 1.1055256069812458,
+  "tpot_p50_ms": 26.905182443514203,
+  "tokens_per_s_p50": 35.687844627608435,
+  "output_tokens_mean": 636.1372549019608,
+  "latency_cdf": [
+    6.7848796140169725,
+    6.856905739987269,
+    7.403592253976967,
+    7.921157923992723,
+    8.123490635014605,
+    8.393757753947284,
+    9.970686939021107,
+    10.303807601972949,
+    10.53364652802702,
+    11.500425406964496,
+    12.613801063969731,
+    12.747485134983435,
+    12.866721407976002,
+    13.170099543989636,
+    13.25988246203633,
+    13.37368262198288,
+    13.439915161987301,
+    13.58295169903431,
+    13.809978673001751,
+    14.093161542026792,
+    15.856316669960506,
+    15.86408082098933,
+    15.911996055976488,
+    16.14019131200621,
+    16.933016618015245,
+    16.941951975983102,
+    17.205915396974888,
+    17.250406890001614,
+    17.319435727025848,
+    17.886917751980945,
+    18.21160937199602,
+    18.794450030021835,
+    19.818160314986017,
+    19.937871798989363,
+    20.27892581600463,
+    20.499395011982415,
+    21.047808932024054,
+    21.613576520991046,
+    21.654242784017697,
+    21.68177657504566,
+    22.694921686023008,
+    23.207762544974685,
+    24.314370498002972,
+    24.745345128001645,
+    25.440589061996434,
+    28.45574428496184,
+    29.50187649403233,
+    30.602870583999902,
+    32.2893360540038,
+    32.67218886897899,
+    43.38169004098745
+  ],
+  "peak_vram_gb": 7.234,
+  "total_cost_usd": 0,
+  "cost_per_1k_requests_usd": null,
+  "cost_per_success_usd": null,
+  "per_task": {
+    "deadline_calendar": {
+      "n": 4,
+      "primary": 0.25,
+      "success_rate": 0.0,
+      "schema_validity": 1.0,
+      "critical_error_rate": 1.0
+    },
+    "document_checklist": {
+      "n": 4,
+      "primary": 0.3269230769230769,
+      "success_rate": 0.0,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.5
+    },
+    "eligibility_assessment": {
+      "n": 7,
+      "primary": 0.5714285714285714,
+      "success_rate": 0.0,
+      "schema_validity": 0.8571428571428571,
+      "critical_error_rate": 1.0,
+      "macro_f1": 0.6666666666666666,
+      "confusion": {
+        "labels": [
+          "insufficient_information",
+          "likely_not_eligible"
+        ],
+        "matrix": [
+          [
+            2,
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ]
+      }
+    },
+    "issue_spotting_abstention": {
+      "n": 11,
+      "primary": 0.9090909090909091,
+      "success_rate": 0.09090909090909091,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.8181818181818182
+    },
+    "status_transition": {
+      "n": 4,
+      "primary": 0.25,
+      "success_rate": 0.0,
+      "schema_validity": 1.0,
+      "critical_error_rate": 0.75,
+      "macro_f1": 0.2222222222222222,
+      "confusion": {
+        "labels": [
+          "conditional",
+          "no",
+          "unknown",
+          "yes"
+        ],
+        "matrix": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      }
+    },
+    "statute_qa": {
+      "n": 10,
+      "primary": 0.11977272727272728,
+      "success_rate": 0.0,
+      "schema_validity": 0.4,
+      "critical_error_rate": 1.0
+    },
+    "tax_computation": {
+      "n": 11,
+      "primary": 0.0,
+      "success_rate": 0.0,
+      "schema_validity": 0.45454545454545453,
+      "critical_error_rate": 1.0
+    }
+  },
+  "passk_problems": 0,
+  "meta": {
+    "timestamp": "2026-11-30T02:05:17+0400",
+    "git_commit": "fb1a203e14508f85ef0eb527374de07cd54cf02f",
+    "python": "3.12.3",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39"
+  },
+  "wall_time_s": 977.5
+}

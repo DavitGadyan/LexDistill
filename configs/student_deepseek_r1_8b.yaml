@@ -27,6 +27,8 @@ training:
   weight_decay: 0.01
   lr_scheduler_type: "cosine"
   gradient_checkpointing: true
+  upcast_embeddings: false       # keep frozen embed/lm_head bf16 (fp32 upcast OOMs on 16 GB)
+  chunked_loss: true             # lm_head+CE in 256-position checkpointed chunks
   logging_steps: 5
   eval_strategy: "steps"
   eval_steps: 25                 # dense eval_loss curve for the dashboard
