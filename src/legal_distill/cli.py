@@ -331,6 +331,44 @@ def train(config: str = typer.Option("configs/student_qwen3_4b.yaml"),
     con.print_json(json.dumps({k: meta[k] for k in ("run_id", "adapter_dir", "train_examples", "train_runtime_s", "vram")}, default=str))
 
 
+@app.command("rl-sample")
+def rl_sample(adapter: str = typer.Option(..., help="artifacts/<adapter> to sample from"),
+              out: str = typer.Option("data/rl/samples_E3.jsonl"),
+              max_prompts: Optional[int] = typer.Option(None, help="override configs/rl.yaml sample.max_prompts")):
+    """Stage A/B: k scored samples per train prompt (resumable)."""
+    from .rl.sample import sample
+
+    con.print(str(sample(adapter, out, max_prompts)))
+
+
+@app.command("rl-build")
+def rl_build(samples: str = typer.Option("data/rl/samples_E3.jsonl")):
+    """Stage A rows (RFT) and Stage B DPO pairs from scored samples."""
+    from .rl.build import build_dpo_pairs, build_rft
+
+    con.print_json(json.dumps({"rft": build_rft(samples), "dpo": build_dpo_pairs(samples)}))
+
+
+@app.command("rl-dpo")
+def rl_dpo(init_adapter: str = typer.Option(...), pairs: str = typer.Option("data/rl/dpo_pairs.jsonl"),
+           experiment: str = typer.Option("E5"), output_dir: str = typer.Option(...)):
+    """Stage B: DPO (QLoRA) on scorer-ranked pairs."""
+    from .training.train_dpo import train_dpo
+
+    meta = train_dpo(init_adapter, pairs, experiment, output_dir)
+    con.print_json(json.dumps({k: meta.get(k) for k in ("run_id", "adapter_dir", "train_examples", "steps", "eval_metrics")}, default=str))
+
+
+@app.command("rl-grpo")
+def rl_grpo(init_adapter: str = typer.Option(...), experiment: str = typer.Option("E6"),
+            output_dir: str = typer.Option(...)):
+    """Stage C: GRPO with verifiable rewards (QLoRA)."""
+    from .training.train_grpo import train_grpo
+
+    meta = train_grpo(init_adapter, experiment, output_dir)
+    con.print_json(json.dumps({k: meta.get(k) for k in ("run_id", "adapter_dir", "train_examples", "steps")}, default=str))
+
+
 @app.command()
 def evaluate(model: str = typer.Option(..., help="base | artifacts/<adapter> | claude:<model>@<effort>"),
              split: str = typer.Option("test", help="test | gold | ood | validation"),

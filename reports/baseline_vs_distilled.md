@@ -1,6 +1,6 @@
 # ES-ImmTax: baseline vs distilled vs Claude
 
-Generated 2026-11-30 12:53 · commit `fb1a203e14508f85ef0eb527374de07cd54cf02f` · dataset `29de9171e7b17b00` · as-of 2026-11-28
+Generated 2026-11-30 12:55 · commit `eaee283f9dde430b6820badd74f1874468b44ee1` · dataset `29de9171e7b17b00` · as-of 2026-11-28
 
 All numbers below are measured by this repository unless marked *reported*. Not legal advice.
 

@@ -1,0 +1,66 @@
+# Post-SFT preference / RL stages (docs/rlhf_plan.md). Prompts come from the train split only;
+# validation picks checkpoints; test/gold/ood are touched once per finished experiment.
+
+student_config: configs/student_qwen3_4b.yaml   # used for the Stage A re-SFT (E4)
+init_adapter: artifacts/qwen3-4b-es-immtax-sft-E3
+
+reward:                       # rl/reward.py
+  schema_invalid: -1.0        # unparseable / schema-invalid answer (replaces everything below)
+  primary: 1.0                # x task primary score in [0,1]
+  critical: -1.0              # wrong amount / due date, evidence not in source, unsupported citation
+  abstain_correct: 0.3        # abstained and the reference abstains
+  false_abstain: -0.5         # abstained when an answer was expected
+  brier: -0.2                 # x (confidence - success)^2
+
+sample:                       # rl/sample.py (Stage A/B candidates)
+  k: 6
+  temperature: 0.8
+  top_p: 0.95
+  max_new_tokens: 1536
+  max_prompts: 600            # drawn from train prompts NOT in the E3 snapshot
+  exclude_file: data/snapshots/train_E3_826.jsonl
+  task_weights:               # sampling weights (prompts are drawn without replacement, weighted)
+    tax_computation: 1.0
+    deadline_calendar: 3.0
+    issue_spotting_abstention: 3.0
+    eligibility_assessment: 2.0
+    status_transition: 2.0
+    statute_qa: 1.5
+    document_checklist: 1.0
+  seed: 7
+
+rft:                          # Stage A: E3 rows + best successful self-sample (else the teacher answer)
+  base_rows: data/snapshots/train_E3_826.jsonl
+  out: data/rl/rft_E4.jsonl
+
+dpo:                          # Stage B
+  pairs_out: data/rl/dpo_pairs.jsonl
+  min_margin: 0.5
+  max_pairs_per_prompt: 2
+  include_teacher: true       # teacher/oracle answer competes as a "chosen" candidate
+  beta: 0.1
+  learning_rate: 5.0e-6
+  epochs: 1
+  grad_accum: 8
+  warmup_ratio: 0.05
+  max_seq_length: 4096
+  val_fraction: 0.05
+  seed: 42
+
+grpo:                         # Stage C
+  group_size: 4
+  prompts_per_step: 2
+  steps: 200
+  beta_kl: 0.04
+  learning_rate: 2.0e-6
+  temperature: 0.9
+  top_p: 1.0
+  max_new_tokens: 1024
+  max_prompt_tokens: 3072
+  warmup_steps: 10
+  save_every: 50
+  task_mix:                   # share of prompts per task group
+    checked: 0.5              # tax_computation, deadline_calendar, status_transition
+    reference: 0.3            # eligibility_assessment, statute_qa, document_checklist
+    abstention: 0.2           # issue_spotting_abstention
+  seed: 13
